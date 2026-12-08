@@ -15,11 +15,15 @@ node_modules/
 coverage/
 build/
 dist/
+/bundles/
+*.pkg
+*.dmg
 
 /models/
 /data/
 /runtime/
 /outputs/
+/images/originals/
 /.cache/
 *.onnx
 *.onnx.data
