@@ -1,0 +1,26 @@
+-r requirements-dev.lock
+attrs==26.1.0
+charset-normalizer==3.5.3
+flatbuffers==25.12.19
+imageio==2.38.2
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+lazy-loader==0.6
+llvmlite==0.50.0
+networkx==3.7
+numba==0.68.1
+numpy==2.5.5
+onnxruntime==1.32.0
+platformdirs==4.14.9
+pooch==1.9.0
+protobuf==7.36.2
+pymatting==1.1.16
+referencing==0.37.0
+rembg[cpu]==2.0.89
+requests==2.34.2
+rpds-py==2026.9.1
+scikit-image==0.26.0
+scipy==1.18.1
+tifffile==2026.11.26
+tqdm==4.70.1
+urllib3==2.8.0
