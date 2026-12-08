@@ -2,6 +2,21 @@
 
 遵循 `主.次.修订` 版本号；本文件记录已发布内容，开发中的改动先写在对应分支上。
 
+## v1.0.2（开发中）
+
+只补工程化检查，不改运行时行为。
+
+### 新增
+
+- `.github/workflows/ci.yml`：`windows-latest` 上跑三件事 —— 后端（Python 3.12/3.13/3.14 矩阵，Ruff + `pytest`）、前端（`npm ci` + `typecheck` + `test` + `build`）、原生预览包构建（`build_bundle.py` + `zip_bundle.py`，并断言 `weights_included: false` 后才上传 zip 供复核）。
+- `.github/pull_request_template.md`：把开发规范第 5 节与第 9 节的检查项变成 PR 勾选清单。
+
+### 已知限制
+
+- 这条 workflow 还没有在任何 GitHub 运行器上执行过（本机无 `gh`、`github.com:443` 当日不可达），首次运行结果即为它的真实验收记录；矩阵里 3.12 与 3.13 设为 `continue-on-error`，只报事实不拦主干。
+- CI 不设置 `BACKDROPCRAFT_TEST_MODEL_DIR` 与 `BACKDROPCRAFT_BUNDLE_EXE`，真实权重与打包 exe 的用例在 CI 上只会跳过；跳过不等于验收。
+- 分支保护需要仓库 Settings 权限，尚未开启，见 [docs/卡点与修复.md](docs/卡点与修复.md) 第 10 条。
+
 ## v1.0.1 · 2026-12-08
 
 只修文档与流程，不夹带新功能。
