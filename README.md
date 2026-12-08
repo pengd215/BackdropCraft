@@ -20,7 +20,7 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 快速开始（Windows 双击即用）
 
-1. 到 Releases 下载 `BackdropCraft-v1.0.0-windows-x64.zip`，**解压后保留整个 `BackdropCraft` 目录**，不能只拷 exe。
+1. 到 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 下载 `BackdropCraft-<版本号>-windows-x64.zip`（文件名里的版本号与页面顶部的 tag 一致），**解压后保留整个 `BackdropCraft` 目录**，不能只拷 exe。
 2. 准备好权重（1.0.0 不打包也不自动下载模型，见[实验权重](#实验性单图处理)），放到 `%LOCALAPPDATA%\BackdropCraft\models\`，文件名必须是 `u2net.onnx` 或 `u2netp.onnx`。
 3. 双击 `BackdropCraft.exe`。首次会问三件事：是否使用本机已校验的模型 → 选哪一档权重 → 确认实验限制；确认后写入本机记忆，**以后双击不再询问**。
 4. 浏览器自动打开工作台。终端里显示的一次性启动链接 5 分钟内有效，不要分享给别人。
@@ -213,7 +213,9 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 
 **1176 项后端测试通过（用时 258 秒，已显式指向 1.0.0 发布包与本机真实权重）、11 项因 Windows 符号链接权限跳过、1 条上游警告；前端 26 项测试通过；真实 u2net 与 u2netp 权重在断网条件下完成合成商品图闭环；未签名原生预览包以不带参数双击启动完成推理。**
 
-发布包 `bundles/v1.0.0/dist/BackdropCraft/` 为 1734 个文件、353,953,184 字节，`BackdropCraft-1.0.0-windows-x64.zip` 为 143,652,881 字节；清单里 `app_version: 1.0.0`、`weights_included: false`，zip 内不含任何权重。Release 尚未创建，需要人工上传与打 tag。
+发布包（onedir 的 `BackdropCraft/` 目录）为 1734 个文件、353,953,184 字节，对应 Release zip 为 143,652,881 字节；构建清单里 `app_version: 1.0.0`、`weights_included: false`，zip 内不含任何权重。`bundles/` 与 `runtime/` 不进入仓库，任何人可按[原生实验预览包](#原生实验预览包不是正式安装器)一节复现。
+
+还没做完的事、需要人工授权的事，逐条登记在 [docs/卡点与修复.md](docs/卡点与修复.md)，包含证据与修复方式；这一份是演进中的清单，不随版本冻结。
 
 ## 技术方案
 
