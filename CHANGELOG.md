@@ -4,18 +4,23 @@
 
 ## v1.0.2（开发中）
 
-只补工程化检查，不改运行时行为。
+工程化检查 + 一个由 CI 首跑发现的入库崩溃修复，没有新功能。
 
 ### 新增
 
 - `.github/workflows/ci.yml`：`windows-latest` 上跑三件事 —— 后端（Python 3.12/3.13/3.14 矩阵，Ruff + `pytest`）、前端（`npm ci` + `typecheck` + `test` + `build`）、原生预览包构建（`build_bundle.py` + `zip_bundle.py`，并断言 `weights_included: false` 后才上传 zip 供复核）。
 - `.github/pull_request_template.md`：把开发规范第 5 节与第 9 节的检查项变成 PR 勾选清单。
 
+### 修复
+
+- **导入素材在部分机器上直接 500**：`os.stat().st_dev` 是文件系统的无符号设备号，超过 SQLite 的有符号 64 位整数范围时 `storage.py` 的 INSERT 抛 `OverflowError`。现在写入前把设备号折进有符号范围、读回时还原（无损、可逆，旧数据不受影响），并加一条回归测试锁住行为。这条是 CI 首跑发现的，本机换个卷都复现不出来。
+
 ### 已知限制
 
-- 这条 workflow 还没有在任何 GitHub 运行器上执行过（本机无 `gh`、`github.com:443` 当日不可达），首次运行结果即为它的真实验收记录；矩阵里 3.12 与 3.13 设为 `continue-on-error`，只报事实不拦主干。
+- workflow 首跑（PR #2，run 48007153355）结果：`frontend` 通过；三个 `backend` 作业的依赖安装与 Ruff 全通过，`pytest` 有 2 项失败——即上面那条设备号溢出，修复后待复跑。`bundle` 作业因 `needs` 被跳过，仍未在运行器上真正构建过。
+- 3.12 与 3.13 的锁定依赖能装齐（卡点第 9 条的一半已有答案），但矩阵里两者设为 `continue-on-error`，只报事实不拦主干。
 - CI 不设置 `BACKDROPCRAFT_TEST_MODEL_DIR` 与 `BACKDROPCRAFT_BUNDLE_EXE`，真实权重与打包 exe 的用例在 CI 上只会跳过；跳过不等于验收。
-- 分支保护需要仓库 Settings 权限，尚未开启，见 [docs/卡点与修复.md](docs/卡点与修复.md) 第 10 条。
+- 分支保护已开启（必须走 PR、审批数 0、禁强推、禁删 main），但 `enforce_admins` 仍为 `false`，管理员可直推；必需状态检查要等 workflow 进 `main` 后才能设。
 
 ## v1.0.1 · 2026-12-08
 
