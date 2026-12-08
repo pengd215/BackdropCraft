@@ -18,7 +18,7 @@ from .paths import _local_path, checked_local_path
 from .planning import build_plan
 from .scanning import ScanManifest, scan_directory
 from .security import utc_timestamp
-from .storage import Store, identifier, is_expired
+from .storage import Store, device_from_storage, identifier, is_expired
 
 logger = logging.getLogger(__name__)
 MAX_PREPARATIONS = 8
@@ -119,7 +119,7 @@ class PreparationService:
             ).fetchone()
             if source:
                 metadata["source_identity"] = {
-                    "device": source["device"],
+                    "device": device_from_storage(source["device"]),
                     "inode": int(source["inode"]),
                 }
             resources[resource_id] = metadata

@@ -11,6 +11,7 @@ from backdropcraft import preparation
 from backdropcraft.app import create_app
 from backdropcraft.config import Settings
 from backdropcraft.errors import AppError
+from backdropcraft.storage import device_for_storage, device_from_storage
 
 
 @pytest.fixture
@@ -256,6 +257,27 @@ def test_folder_plan_resolves_rules_and_reports_truthful_blockers(api, tmp_path)
         )
     assert len(frozen["items"]) == 6
     assert frozen["items"][0]["content_sha256"]
+
+
+def test_device_identity_above_signed_64_round_trips_instead_of_overflowing(api):
+    app, _ = api
+    huge_device = (1 << 64) - 1
+    metadata = app.state.store.save_input(
+        image_bytes("yellow"),
+        "logo.png",
+        "logo",
+        "scope_signed_64_device",
+        None,
+        {"device": huge_device, "inode": 7},
+    )[1]
+    with app.state.store.connect() as connection:
+        row = connection.execute(
+            "SELECT device, inode FROM resource_sources WHERE resource_id = ?",
+            (metadata["asset_id"],),
+        ).fetchone()
+    assert device_for_storage(huge_device) == row["device"] < 0
+    assert device_from_storage(row["device"]) == huge_device
+    assert int(row["inode"]) == 7
 
 
 def test_import_identity_and_hash_exclusion_and_opaque_warning(api, tmp_path):
