@@ -22,6 +22,16 @@ def identifier(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex}"
 
 
+def device_for_storage(value: int) -> int:
+    # sqlite3 only binds signed 64-bit integers, while st_dev is an unsigned file
+    # identity; folding it keeps every value lossless instead of crashing on some volumes.
+    return value - (1 << 64) if value >= (1 << 63) else value
+
+
+def device_from_storage(value: int) -> int:
+    return value % (1 << 64)
+
+
 def display_name(value: str | None) -> str:
     name = (value or "image").replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(char for char in name if ord(char) >= 32 and char not in '<>:"/\\|?*')
@@ -233,7 +243,11 @@ class Store:
                     if source_identity is not None:
                         connection.execute(
                             "INSERT INTO resource_sources VALUES (?, ?, ?)",
-                            (resource_id, source_identity["device"], str(source_identity["inode"])),
+                            (
+                                resource_id,
+                                device_for_storage(source_identity["device"]),
+                                str(source_identity["inode"]),
+                            ),
                         )
                     connection.execute(
                         "INSERT INTO media VALUES (?, ?, ?, ?)",
