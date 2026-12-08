@@ -4,7 +4,7 @@
 
 ## v1.0.2（开发中）
 
-工程化检查 + 一个由 CI 首跑发现的入库崩溃修复，没有新功能。
+工程化检查 + 一个由 CI 首跑发现的入库崩溃修复，没有新功能。改动已经合入 `main`（合并提交 `3f59e90`），但版本号同步、`docs/1.0.2/验证记录.md` 与重新构建发布包仍待准出。
 
 ### 新增
 
@@ -21,7 +21,13 @@
 - **CI 产出的包不能当发布物**：干净 runner 只装推理锁定依赖与打包 extra，构建出的是 841 个文件、144,069,093 字节的 zip，与本机 1734 个文件、143,653,336 字节的发布包不是同一棵树；发布仍以本机按开发规范第 9 节构建的包为准。
 - CI 不设置 `BACKDROPCRAFT_TEST_MODEL_DIR` 与 `BACKDROPCRAFT_BUNDLE_EXE`，真实权重与打包 exe 的用例在 CI 上只会跳过（共 7 项）；跳过不等于验收。
 - 3.12 与 3.13 的矩阵仍设为 `continue-on-error`：本轮它们与 3.14 结果一致，但正式产物只在 3.14 上构建。
-- 分支保护已开启（必须走 PR、审批数 0、禁强推、禁删 main），但 `enforce_admins` 仍为 `false`，管理员可直推；必需状态检查要等 workflow 进 `main` 后才能设。
+- 分支保护已开启（必须走 PR、审批数 0、禁强推、禁删 main），但 `enforce_admins` 仍为 `false`，管理员可直推。
+
+### 落地
+
+- 本节的改动已进入 `main`：`peng/fix/1.0.2` → [PR #2](https://github.com/pengd215/BackdropCraft/pull/2) → `fix/1.0.2`（合并提交 `141a920`）→ [PR #4](https://github.com/pengd215/BackdropCraft/pull/4) → `main`（合并提交 `3f59e90`）。
+- `backend / python 3.14` 已设为 main 的必需状态检查，`strict: false`（不要求合并前先同步 main）。管理员直推 main 不受必需检查约束，这是有意保留的逃生口。
+- 分支、PR、合并都走 `api.github.com`：GitHub 生成的合并提交是服务端签名对象，本机重建不出来，所以在 git 传输修好之前，本地的 `origin/main` 会落后于远端。
 
 ## v1.0.1 · 2026-12-08
 
