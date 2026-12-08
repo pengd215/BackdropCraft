@@ -17,9 +17,10 @@
 
 ### 已知限制
 
-- workflow 首跑（PR #2，run 48007153355）结果：`frontend` 通过；三个 `backend` 作业的依赖安装与 Ruff 全通过，`pytest` 有 2 项失败——即上面那条设备号溢出，修复后待复跑。`bundle` 作业因 `needs` 被跳过，仍未在运行器上真正构建过。
-- 3.12 与 3.13 的锁定依赖能装齐（卡点第 9 条的一半已有答案），但矩阵里两者设为 `continue-on-error`，只报事实不拦主干。
-- CI 不设置 `BACKDROPCRAFT_TEST_MODEL_DIR` 与 `BACKDROPCRAFT_BUNDLE_EXE`，真实权重与打包 exe 的用例在 CI 上只会跳过；跳过不等于验收。
+- CI 复跑（run 48013988792）5 个作业全绿：`backend / python 3.12|3.13|3.14` 各 1181 项通过、7 项跳过、1 条上游警告（140.60 / 149.33 / 214.64 秒），`frontend` 通过，`bundle / windows-x64` 首次在运行器上真构建成功并确认 `weights_included=False`。
+- **CI 产出的包不能当发布物**：干净 runner 只装推理锁定依赖与打包 extra，构建出的是 841 个文件、144,069,093 字节的 zip，与本机 1734 个文件、143,653,336 字节的发布包不是同一棵树；发布仍以本机按开发规范第 9 节构建的包为准。
+- CI 不设置 `BACKDROPCRAFT_TEST_MODEL_DIR` 与 `BACKDROPCRAFT_BUNDLE_EXE`，真实权重与打包 exe 的用例在 CI 上只会跳过（共 7 项）；跳过不等于验收。
+- 3.12 与 3.13 的矩阵仍设为 `continue-on-error`：本轮它们与 3.14 结果一致，但正式产物只在 3.14 上构建。
 - 分支保护已开启（必须走 PR、审批数 0、禁强推、禁删 main），但 `enforce_admins` 仍为 `false`，管理员可直推；必需状态检查要等 workflow 进 `main` 后才能设。
 
 ## v1.0.1 · 2026-12-08
