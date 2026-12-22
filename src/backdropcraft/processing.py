@@ -17,6 +17,7 @@ from .inference import CutoutSession
 from .models import MODEL_SELECTIONS
 from .outputs import write_png_no_replace
 from .paths import _check_ancestors, checked_local_path
+from .planning import _output_relative_path
 from .security import utc_timestamp
 from .storage import Store, display_name, read_import
 
@@ -43,7 +44,7 @@ class SingleImageProcessor:
         source = checked_local_path(input_path)
         destination = checked_local_path(output_root, must_exist=False)
         target = checked_local_path(
-            destination / (display_name(source.name) + ".png"), must_exist=False
+            destination / _output_relative_path(display_name(source.name)), must_exist=False
         )
         if _check_ancestors(target, must_exist=False) is not None:
             raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，未覆盖，请更换输出目录。", 409)

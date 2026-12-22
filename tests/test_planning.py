@@ -105,7 +105,7 @@ def resource(env, resource_id, *, role=None, content=None, name="image.png", ide
     return metadata
 
 
-def build(env, manifest=None):
+def build(env, manifest=None, **kwargs):
     folder = env.payload["source"]["kind"] == "folder"
     return planning.build_plan(
         env.payload,
@@ -115,6 +115,7 @@ def build(env, manifest=None):
         resources=env.resources,
         read_resource=env.read,
         runtime=env.runtime,
+        **kwargs,
     )
 
 
@@ -335,6 +336,41 @@ def test_single_uses_clean_upload_name_content_not_metadata_dimensions(env):
     assert not env.out.exists()
 
 
+def test_output_names_replace_one_trailing_png_suffix_instead_of_stacking(env):
+    for name in ("flat.png", "UPPER.PNG", "shot.jpg"):
+        put(env.root, name)
+    result = build(env)
+    assert not issues(result)
+    assert {item["relative_path"]: item["output_relative_path"] for item in result["items"]} == {
+        "flat.png": "flat.png",
+        "UPPER.PNG": "UPPER.png",
+        "shot.jpg": "shot.jpg.png",
+    }
+    assert not env.out.exists()
+
+
+def test_plan_reports_reservations_held_by_earlier_jobs(env):
+    for name in ("keep.png", "release.png"):
+        put(env.root, name)
+    seen = []
+
+    def reservation_state(targets):
+        seen.append(targets)
+        return ["occupied" if target.name == "keep.png" else "stale" for target in targets]
+
+    result = build(env, reservation_state=reservation_state)
+    assert len(seen) == 1 and {target.name for target in seen[0]} == {"keep.png", "release.png"}
+    assert all(target.parent == Path(env.out) for target in seen[0])
+    assert {issue["relative_path"] for issue in issues(result, "OUTPUT_CONFLICT")} == {"keep.png"}
+    warning = issues(result, "OUTPUT_RESERVATION_STALE")
+    assert [(issue["severity"], issue["relative_path"]) for issue in warning] == [
+        ("warning", "release.png")
+    ]
+    assert warning[0]["message"]
+    assert not issues(build(env), "OUTPUT_RESERVATION_STALE")
+    assert not env.out.exists()
+
+
 def test_explicit_single_upload_is_not_excluded_when_identical_to_asset(env):
     data = image_bytes()
     resource(env, "upl_product", content=data)
@@ -448,12 +484,12 @@ def test_permission_check_uses_nearest_existing_directory_without_writing(env, m
     result = build(env)
     assert issues(result, "OUTPUT_UNWRITABLE", "blocking")
     assert (denied, os.W_OK | os.X_OK) in calls
-    assert not (env.out / "sub/product.png.png").exists()
+    assert not (env.out / "sub/product.png").exists()
 
 
 def test_unwritable_safe_output_root_still_checks_existing_targets(env, monkeypatch):
     put(env.root, "product.png")
-    put(env.out, "product.png.png", b"existing")
+    put(env.out, "product.png", b"existing")
     access = os.access
 
     def denied(path, mode):
@@ -468,7 +504,7 @@ def test_unwritable_safe_output_root_still_checks_existing_targets(env, monkeypa
 @pytest.mark.parametrize("where", ["root", "ancestor", "target"])
 def test_output_links_and_reparse_points_are_rejected_even_when_dangling(env, monkeypatch, where):
     put(env.root, "sub/product.png")
-    target = env.out / "sub/product.png.png"
+    target = env.out / "sub/product.png"
     if where == "root":
         link = env.out
         env.out.parent.mkdir()
@@ -749,7 +785,7 @@ def test_background_never_gets_opaque_overlay_warning(env):
 
 def test_unready_runtime_does_not_short_circuit_other_checks_or_fake_readiness(env):
     put(env.root, "broken.png", b"invalid")
-    put(env.out, "broken.png.png", b"existing")
+    put(env.out, "broken.png", b"existing")
     env.runtime.update(
         model_ready=False,
         worker_ready=False,

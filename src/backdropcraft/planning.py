@@ -27,6 +27,9 @@ _MESSAGES = {
     "UNSAFE_PATH": "路径或其祖先不安全，或输入输出目录存在嵌套。",
     "PATH_NOT_FOUND": "本机来源路径不存在，请重新选择。",
     "OUTPUT_CONFLICT": "输出目标已存在或与本计划其他目标冲突，不会覆盖。",
+    "OUTPUT_RESERVATION_STALE": (
+        "历史任务预留过这个成品名，但成品已不在原位置；确认后会释放预留并重新生成。"
+    ),
     "OUTPUT_UNWRITABLE": "输出目录或最近存在的父目录不可写或不可访问。",
     "INPUT_UNREADABLE": "无法读取候选图片，请检查文件权限。",
     "INVALID_IMAGE": "图片损坏或无法安全解码。",
@@ -91,6 +94,14 @@ def _relative_path(value: str) -> PurePosixPath:
     ):
         raise AppError("UNSAFE_PATH", _message("UNSAFE_PATH"))
     return path
+
+
+def _output_relative_path(relative: str) -> str:
+    """Replace one trailing .png instead of stacking it, so xxx.png still ends in .png."""
+    stem, suffix = os.path.splitext(relative)
+    if suffix.lower() == ".png":
+        relative = stem
+    return f"{relative}.png"
 
 
 def _writable_directory(path: Path) -> None:
@@ -181,8 +192,13 @@ def build_plan(
     read_resource: Callable[[str], bytes],
     runtime: dict,
     check_active: Callable[[], None] | None = None,
+    reservation_state: Callable[[list[Path]], list[str]] | None = None,
 ) -> dict:
-    """Freeze observations, not filesystem locks; submission must revalidate."""
+    """Freeze observations, not filesystem locks; submission must revalidate.
+
+    ``reservation_state`` classifies absolute output targets as occupied, stale or free.
+    It is supplied by the caller because this module never opens the database.
+    """
     issues: list[dict] = []
     issue_keys: set[tuple] = set()
 
@@ -328,7 +344,7 @@ def build_plan(
             "relative_path": relative,
             "sequence": len(items) + 1,
             "content_sha256": None,
-            "output_relative_path": relative + ".png",
+            "output_relative_path": _output_relative_path(relative),
             "effective": deepcopy(directory["effective"]) if directory is not None else None,
             "width": None,
             "height": None,
@@ -401,6 +417,7 @@ def build_plan(
                 conflicts.extend(targets[str(parent)])
         for item in conflicts:
             issue("OUTPUT_CONFLICT", scope="item", relative_path=item["relative_path"])
+    planned_targets: list[tuple[dict, Path]] = []
     for item in items:
         relative = item["relative_path"]
         try:
@@ -412,10 +429,26 @@ def build_plan(
                 if _check_ancestors(target, must_exist=False) is not None:
                     issue("OUTPUT_CONFLICT", scope="item", relative_path=relative)
                 _writable_directory(target.parent)
+                planned_targets.append((item, target))
         except AppError as error:
             issue(error.code, scope="item", relative_path=relative, field="/output_root")
         except OSError:
             issue("OUTPUT_UNWRITABLE", scope="item", relative_path=relative, field="/output_root")
+
+    # Existing targets are already blocked above via _check_ancestors; this adds the two
+    # database-side cases so submission is not the first place the user learns about them.
+    if reservation_state is not None and planned_targets:
+        states = reservation_state([target for _, target in planned_targets])
+        for index, (item, _) in enumerate(planned_targets):
+            if states[index] == "occupied":
+                issue("OUTPUT_CONFLICT", scope="item", relative_path=item["relative_path"])
+            elif states[index] == "stale":
+                issue(
+                    "OUTPUT_RESERVATION_STALE",
+                    "warning",
+                    scope="item",
+                    relative_path=item["relative_path"],
+                )
 
     _recount(directories, items)
     warned_overlays = set()

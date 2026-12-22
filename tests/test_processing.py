@@ -75,7 +75,7 @@ def job(tmp_path):
     return SimpleNamespace(
         source=source,
         output_root=output_root,
-        target=output_root / (source.name + ".png"),
+        target=output_root / "商品 原图.png",
         store=store,
         session=session,
         processor=SingleImageProcessor(store, session),

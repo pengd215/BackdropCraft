@@ -157,7 +157,7 @@ def test_folder_changed_item_fails_but_following_images_continue(api, tmp_path):
     for path, digest in original.items():
         if path != changed:
             assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
-    assert not (Path(result["output_root"]) / "1.png.png").exists()
+    assert not (Path(result["output_root"]) / "1.png").exists()
 
 
 @pytest.mark.parametrize("failure", ["disk_full", "permission"])

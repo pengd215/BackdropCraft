@@ -17,7 +17,7 @@ from .errors import AppError
 from .materials import validate_relative_path
 from .outputs import _check_directories, _prepare_directories
 from .paths import checked_local_path, validate_roots
-from .planning import _asset_references, _writable_directory
+from .planning import _asset_references, _output_relative_path, _writable_directory
 from .scanning import scan_directory
 from .security import utc_timestamp
 from .storage import Store, identifier, is_expired, read_import
@@ -78,6 +78,82 @@ def _instant(value):
 
 def _path_key(path):
     return os.path.normcase(os.path.realpath(path))
+
+
+OPEN_JOB_STATES = ACTIVE | {"queued"}
+
+
+def _parents(key):
+    return {str(parent) for parent in Path(key).parents}
+
+
+def _colliding(key, reserved):
+    """Reserved keys that cannot share the tree with this target: equal or nested."""
+    parents = _parents(key)
+    return {
+        other for other in reserved if other == key or other in parents or key in _parents(other)
+    }
+
+
+def _name_is_free(key):
+    """Whether the filesystem can be seen well enough to prove this name is absent.
+
+    The volume anchor must be listable, otherwise an offline or unmounted drive looks
+    exactly like a deleted file; past that, any missing path component proves absence.
+    """
+    target = Path(key)
+    try:
+        return Path(target.anchor).is_dir() and not target.exists()
+    except OSError:
+        return False
+
+
+def _reservation_partition(connection, wanted, reusable=None):
+    """Split the reservations touching these targets into live claims and stale ones.
+
+    A published image keeps its reservation as the ownership record of that name. Once
+    the file is verifiably gone from a readable directory the claim protects nothing, so
+    submission may retake the name instead of blocking the user forever.
+    """
+    reusable = reusable or {}
+    wanted = {str(key) for key in wanted}
+    ancestors = {parent for key in wanted for parent in _parents(key)}
+    live, stale = set(), set()
+    for row in connection.execute(
+        """
+        SELECT r.path_key AS path_key, r.item_id AS item_id, i.receipt AS receipt,
+               json_extract(j.metadata, '$.status') AS job_status
+        FROM output_reservations AS r
+        JOIN job_items AS i ON i.id = r.item_id
+        JOIN jobs AS j ON j.id = r.job_id
+        """
+    ):
+        key = _path_key(row["path_key"])
+        if reusable.get(row["item_id"]) == key:
+            continue
+        if (
+            key not in wanted
+            and key not in ancestors
+            and not any(key.startswith(f"{parent}{os.sep}") for parent in wanted)
+        ):
+            continue
+        published = row["receipt"] is not None
+        finished = row["job_status"] is not None and row["job_status"] not in OPEN_JOB_STATES
+        if published and finished and _name_is_free(key):
+            stale.add(key)
+        else:
+            live.add(key)
+    return live, stale
+
+
+def reservation_states(connection, targets):
+    """Classify absolute output targets as occupied, stale or free, in input order."""
+    keys = [str(_path_key(target)) for target in targets]
+    live, stale = _reservation_partition(connection, keys)
+    return [
+        "occupied" if _colliding(key, live) else "stale" if _colliding(key, stale) else "free"
+        for key in keys
+    ]
 
 
 def _public(metadata):
@@ -316,12 +392,10 @@ class JobService:
                 validate_relative_path(item["output_relative_path"])
             except ValueError:
                 raise AppError("PLAN_STALE", "冻结计划含有不安全的相对路径。", 409) from None
-            if (
-                item["relative_path"] == "."
-                or item["sequence"] != sequence
-                or item["output_relative_path"] != item["relative_path"] + ".png"
-            ):
+            if item["relative_path"] == "." or item["sequence"] != sequence:
                 raise AppError("PLAN_STALE", "冻结图片顺序或目标不一致。", 409)
+            if item["output_relative_path"] != _output_relative_path(item["relative_path"]):
+                raise AppError("PLAN_STALE", "成品命名规则已更新，请重新检查配置后再提交。", 409)
         hashes = {asset["asset_id"]: asset["content_sha256"] for asset in snapshot["assets"]}
         required = {asset_id for asset_id, _ in _asset_references(request)}
         if required != set(hashes):
@@ -334,21 +408,29 @@ class JobService:
                 raise AppError("RESOURCE_UNAVAILABLE", "冻结输入或素材副本已经改变。", 410)
         return input_root
 
-    @staticmethod
-    def _check_reservations(connection, targets, reusable=None):
+    @classmethod
+    def _check_reservations(cls, connection, targets, reusable=None, release=False):
+        """Claim output names. Stale claims are released, never guessed about.
+
+        Returns the released path keys when ``release`` is set; callers must be inside
+        the exclusive transaction that inserts the new reservations.
+        """
         reusable = reusable or {}
-        keys = {
-            _path_key(row["path_key"])
-            for row in connection.execute("SELECT path_key, item_id FROM output_reservations")
-            if reusable.get(row["item_id"]) != _path_key(row["path_key"])
-        }
-        ancestors = {str(parent) for key in keys for parent in Path(key).parents}
-        for key in targets:
-            parents = {str(parent) for parent in Path(key).parents}
-            if key in keys or key in ancestors or parents & keys:
+        wanted = [str(key) for key in targets]
+        live, stale = _reservation_partition(connection, wanted, reusable)
+        freed = []
+        for key in wanted:
+            if _colliding(key, live):
                 raise AppError("OUTPUT_CONFLICT", "输出目标已被其他图片或任务预留。", 409)
-            keys.add(key)
-            ancestors.update(parents)
+            if release:
+                for other in sorted(_colliding(key, stale)):
+                    connection.execute(
+                        "DELETE FROM output_reservations WHERE path_key = ?", (other,)
+                    )
+                    stale.discard(other)
+                    freed.append(other)
+            live.add(key)
+        return freed
 
     def submit(self, payload, scope, request_id):
         fingerprint = _fingerprint(payload)
@@ -473,7 +555,7 @@ class JobService:
                 raise AppError("REVISION_CONFLICT", "计划状态已改变，请重新预检。", 409)
             _check_directories(directory_identities, {})
             keys = [_path_key(target) for target in targets]
-            self._check_reservations(connection, keys)
+            self._check_reservations(connection, keys, release=True)
             if any(target.exists() for target in targets):
                 raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
             job_id, run_id, now = identifier("job"), identifier("run"), _now()
@@ -706,7 +788,13 @@ class JobService:
             try:
                 validate_relative_path(item["relative_path"])
                 validate_relative_path(item["output_relative_path"])
-                if item["output_relative_path"] != item["relative_path"] + ".png":
+                # Frozen jobs keep the name they were published under, so both the
+                # stacked and the current rule stay valid here; new plans use only the
+                # current one, enforced in _validate_frozen.
+                if item["output_relative_path"] not in {
+                    f"{item['relative_path']}.png",
+                    _output_relative_path(item["relative_path"]),
+                }:
                     raise ValueError
             except (ValueError, TypeError):
                 raise AppError("PLAN_STALE", "冻结输出路径无效。", 409) from None
@@ -752,7 +840,7 @@ class JobService:
             keys = [_path_key(checked_local_path(target, must_exist=False)) for target in targets]
             if keys != list(reusable.values()):
                 raise AppError("OUTPUT_CONFLICT", "输出目标身份已改变。", 409)
-            self._check_reservations(connection, keys, reusable)
+            self._check_reservations(connection, keys, reusable, release=True)
             if any(target.exists() for target in targets):
                 raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
             prepare_retry(self, connection, job_id, selection, archive=True)

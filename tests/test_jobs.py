@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -57,6 +58,11 @@ def update_metadata(store, table, resource_id, **changes):
 def count(store, table):
     with store.connect() as connection:
         return connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def reservation_states(store, targets):
+    with store.connect() as connection:
+        return jobs.reservation_states(connection, targets)
 
 
 @pytest.fixture
@@ -415,25 +421,91 @@ def test_reservations_are_exclusive_across_jobs_and_parent_paths(
     output = tmp_path / "output"
     first = plans(output=output, name="file.png")
     same = plans(output=output, name="file.png")
-    (folder / "file.png.png").mkdir()
-    (folder / "file.png.png" / "child.png").write_bytes(image_bytes())
+    (folder / "file.png").mkdir()
+    (folder / "file.png" / "child.png").write_bytes(image_bytes())
     nested = plans(root=folder, output=output)
     job = submit(service, first)
     assert_error("OUTPUT_CONFLICT", lambda: submit(service, same))
     assert_error("OUTPUT_CONFLICT", lambda: submit(service, nested))
     assert count(store, "jobs") == 1 and count(store, "output_reservations") == 1
-    assert not (output / "file.png.png").exists()
+    assert not (output / "file.png").exists()
     service.claim_run()
     service.finish_run(job["job_id"], AppError("MODEL_LOAD_FAILED", "无法载入模型。", 503))
     assert count(store, "output_reservations") == 0
     assert submit(service, same)["status"] == "queued"
 
 
+def test_deleting_a_published_output_releases_only_that_reservation(
+    service, store, plans, tmp_path
+):
+    output = tmp_path / "output"
+    blocked = plans(output=output)
+    first = submit(service, plans(output=output))
+    claim = service.claim_run()
+    service.running(first["job_id"])
+    item_id, _ = succeed(service, claim)
+    service.finish_run(first["job_id"])
+    target = output / "product.png"
+    assert service.get(first["job_id"])["status"] == "completed"
+    assert target.exists() and count(store, "output_reservations") == 1
+    assert_error("OUTPUT_CONFLICT", lambda: submit(service, blocked))
+    target.unlink()
+    second = submit(service, plans(output=output))
+    assert second["status"] == "queued"
+    assert count(store, "jobs") == 2 and count(store, "output_reservations") == 1
+    with store.connect() as connection:
+        holder = connection.execute("SELECT item_id FROM output_reservations").fetchone()[0]
+        evidence = connection.execute(
+            "SELECT receipt, intent FROM job_items WHERE id = ?", (item_id,)
+        ).fetchone()
+    assert holder != item_id
+    assert evidence["receipt"] is not None and evidence["intent"] is not None
+    assert service.get_item(first["job_id"], item_id)["status"] == "succeeded"
+
+
+def test_deleting_the_whole_output_directory_releases_reservations(
+    service, store, plans, folder, tmp_path
+):
+    output = tmp_path / "output"
+    first = submit(service, plans(root=folder, output=output))
+    claim = service.claim_run()
+    service.running(first["job_id"])
+    for index in range(3):
+        succeed(service, claim, index)
+    service.finish_run(first["job_id"])
+    assert count(store, "output_reservations") == 3
+    assert (output / "group" / "3.png").exists()
+    shutil.rmtree(output)
+    assert reservation_states(store, [output / "1.png", output / "group" / "3.png"]) == [
+        "stale",
+        "stale",
+    ]
+    assert submit(service, plans(root=folder, output=output))["status"] == "queued"
+    assert count(store, "jobs") == 2 and count(store, "output_reservations") == 3
+    assert service.get(first["job_id"])["status"] == "completed"
+
+
+def test_reservation_states_separates_live_claims_from_stale_ones(service, store, plans, tmp_path):
+    output = tmp_path / "output"
+    product = output / "product.png"
+    assert reservation_states(store, [product, output / "other.png"]) == ["free", "free"]
+    job = submit(service, plans(output=output, name="product.png"))
+    claim = service.claim_run()
+    service.running(job["job_id"])
+    assert reservation_states(store, [product]) == ["occupied"]
+    succeed(service, claim)
+    service.finish_run(job["job_id"])
+    assert reservation_states(store, [product, output / "other.png"]) == ["occupied", "free"]
+    assert reservation_states(store, [product / "child.png"]) == ["occupied"]
+    product.unlink()
+    assert reservation_states(store, [product, product / "child.png"]) == ["stale", "stale"]
+
+
 def test_no_overwrite_after_preflight(service, plans, tmp_path):
     output = tmp_path / "output"
     payload = plans(output=output)
     output.mkdir()
-    target = output / "product.png.png"
+    target = output / "product.png"
     target.write_bytes(b"user content")
     assert_error("OUTPUT_CONFLICT", lambda: submit(service, payload))
     assert target.read_bytes() == b"user content"
