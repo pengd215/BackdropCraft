@@ -343,6 +343,48 @@ def test_retry_rejects_changed_frozen_configuration(service, store, plans, field
     assert_error("PLAN_STALE", lambda: retry(service, job["job_id"]))
 
 
+def test_legacy_stacked_output_name_stays_retryable(service, store, plans):
+    job, claim = failed_job(service, plans)
+    legacy = {**claim["items"][0]["frozen"], "output_relative_path": "product.png.png"}
+    with store.connect() as connection:
+        connection.execute(
+            "UPDATE job_items SET frozen = ? WHERE id = ?",
+            (json.dumps(legacy), claim["items"][0]["item_id"]),
+        )
+        plan_id = json.loads(
+            connection.execute(
+                "SELECT metadata FROM jobs WHERE id = ?", (job["job_id"],)
+            ).fetchone()[0]
+        )["plan_id"]
+        result = json.loads(
+            connection.execute(
+                "SELECT result FROM preparations WHERE id = ?", (plan_id,)
+            ).fetchone()[0]
+        )
+        result["items"][0]["output_relative_path"] = "product.png.png"
+        connection.execute(
+            "UPDATE preparations SET result = ? WHERE id = ?", (json.dumps(result), plan_id)
+        )
+    assert retry(service, job["job_id"])[1]["status"] == "queued"
+
+
+def test_ready_plan_with_a_legacy_stacked_name_requires_recheck(service, store, plans):
+    payload = plans()
+    with store.connect() as connection:
+        result = json.loads(
+            connection.execute(
+                "SELECT result FROM preparations WHERE id = ?", (payload["plan_id"],)
+            ).fetchone()[0]
+        )
+        assert result["items"][0]["output_relative_path"] == "product.png"
+        result["items"][0]["output_relative_path"] = "product.png.png"
+        connection.execute(
+            "UPDATE preparations SET result = ? WHERE id = ?",
+            (json.dumps(result), payload["plan_id"]),
+        )
+    assert "命名规则" in assert_error("PLAN_STALE", lambda: submit(service, payload)).message
+
+
 @pytest.mark.parametrize("conflict", ["existing", "reserved", "intent", "receipt"])
 def test_retry_output_evidence_is_never_overwritten(service, store, plans, tmp_path, conflict):
     output = tmp_path / "out"
@@ -351,7 +393,7 @@ def test_retry_output_evidence_is_never_overwritten(service, store, plans, tmp_p
     service.running(job["job_id"])
     item_id, _ = fail(service, claim)
     service.finish_run(job["job_id"])
-    target = output / "product.png.png"
+    target = output / "product.png"
     if conflict == "existing":
         target.write_bytes(b"untouched")
     elif conflict == "reserved":
@@ -393,7 +435,7 @@ def test_retry_slow_review_does_not_hold_writer_and_write_phase_rechecks(
             )
         calls.append(True)
         result = original(directory)
-        (directory / "product.png.png").write_bytes(b"racing output")
+        (directory / "product.png").write_bytes(b"racing output")
         return result
 
     monkeypatch.setattr(jobs, "_writable_directory", changed)
@@ -519,7 +561,7 @@ def test_retry_api_changed_source_fails_without_replacing_frozen_input(api, tmp_
     assert item["attempt_count"] == 2 and item["error"]["code"] == "INPUT_CHANGED"
     replay = post(client, f"jobs/{job['job_id']}/retry", payload, key)
     assert replay.json() == response.json() and replay.headers["Idempotency-Replayed"] == "true"
-    assert not (Path(result["output_root"]) / "1.png.png").exists()
+    assert not (Path(result["output_root"]) / "1.png").exists()
 
 
 def test_cancel_multithread_idempotency(service, store, plans):

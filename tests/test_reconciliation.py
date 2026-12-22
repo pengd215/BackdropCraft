@@ -186,7 +186,7 @@ def test_unpublished_intent_is_archived_before_retry(service, plans, monkeypatch
     job, claimed = started(service, plans)
     item_id = claimed["items"][0]["item_id"]
     attempt_id = service.start_item(job["job_id"], item_id)
-    target = Path(job["output_root"]) / "product.png.png"
+    target = Path(job["output_root"]) / "product.png"
     original_record = service.record_intent
     seen = []
 

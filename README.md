@@ -29,6 +29,8 @@ Local-first product image processing — AI background removal, batch compositin
 
 没有权重也能双击：选择“不启用模型”后仍可打开工作台查看全部历史、统计与成品，只是不能提交新的处理任务——程序不会假装就绪。
 
+拿的是源码而不是 Release 压缩包（`git clone` 或下载 zip 后解压）时，双击仓库根目录的 `start_local.bat` 走同一条启动流程，前提是本机已有 Python 3.12–3.14；细节见[一键启动](#一键启动start_localbat)。
+
 ## 界面导览
 
 | 页面 | 截图 |
@@ -87,6 +89,7 @@ BackdropCraft/
 ├── pyproject.toml
 ├── requirements-dev.lock
 ├── requirements-inference.lock
+├── start_local.bat        # 一键准备环境并启动源码版的双击脚本
 ├── src/backdropcraft/     # 本机服务、扫描预检、任务队列与推理
 ├── frontend/              # Vue 三页工作台与前端请求层测试
 ├── tests/                 # 临时目录和合成图片测试，不包含私人样本
@@ -107,6 +110,18 @@ BackdropCraft/
 ## 开发运行（本机工作台与单图命令）
 
 使用隔离的 Python 3.14 环境，不修改系统 Python；基础依赖与可选推理依赖分开安装。以下是开发命令，不是普通用户安装包说明。
+
+### 一键启动（start_local.bat）
+
+双击仓库根目录的 `start_local.bat`：脚本按 3.14 → 3.13 → 3.12 顺序找解释器，缺 `.venv` 就创建，再按 `requirements-inference.lock` 装依赖并以可编辑方式安装本体，缺 `frontend\dist` 时调用 `npm ci && npm run build`，最后执行 `python -m backdropcraft --desktop` 打开一次性启动链接。
+
+- `start_local.bat --check` 只做诊断（解释器、依赖、前端产物、权重是否就位），不启动服务；其余参数原样转发给 `python -m backdropcraft`，例如 `start_local.bat --choose-on-startup`。
+- 依赖是否重装由 `.venv\.startup-stamp` 里记录的锁定清单 SHA-256 与 Python 版本决定，锁定清单没变就直接跳过安装。
+- 脚本不下载权重、不改系统代理与全局配置，只写本仓库目录和 `%LOCALAPPDATA%\BackdropCraft`。权重缺失时仍能打开工作台，但不能提交任务。
+- 批处理正文是英文 ASCII：cmd.exe 按字节定位脚本行，控制台代码页不是 UTF-8 时中文行会被从中间截断，因此中文提示交给程序自己输出。
+- 首次运行需要联网装依赖；已有 `.venv` 且清单未变时不联网。不想装 Python 就用 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 的打包版，解压后双击里面的 exe。
+
+下面是等价的显式命令，便于排查与自动化。
 
 Windows PowerShell，在仓库根目录执行：
 
@@ -154,6 +169,7 @@ cd ..
 - 打开终端显示的启动链接；默认工作台，可切换仪表盘与任务进度。输出目录使用本机绝对路径，浏览器不伪装成系统目录选择器。
 - 同一数据目录最多一个服务和一个独立 CPU worker；文件夹与单图共享 SQLite 持久 FIFO，不并行推理。不要用不同数据目录启动多个服务争抢同一输出目录。
 - 预检冻结配置、素材和输入摘要；提交需要精确确认全部警告。素材或输出配置改变后重新预检，已入队任务不受工作台后续编辑影响。
+- 预检还会检查历史任务的成品名预留：仍在使用（任务未结束或成品还在原位）的报冲突拦住提交；成品已被你删除、且能证明那个名字确实空出来的，只报警告，确认后提交时自动释放旧预留并重跑，历史回执与归属记录保持不变。掉线的移动盘或网络盘不会被当成"已删除"，宁可拦住也不猜。
 - 重启时活动任务先标为 interrupted，再按完整提交证据对账；未开始队列保留顺序，需明确确认后放行。该确认只放行 queued，不自动重试 interrupted；任务恢复须在详情页另行确认。
 - 取消只作用于当前轮次，当前图片完成后不再领取下一张；失败重试只选 failed，恢复选择 failed/interrupted/pending，均不处理成功、跳过或已取消项。新轮次排队尾，不增加原任务清单总数；全任务进度与单轮进度分别展示。
 - 确认时冻结任务版本、选中编号和请求体；网络重发沿用同一幂等 key，版本冲突必须刷新后重新确认。切换任务不会把待确认请求绑定到新任务，未决写请求锁定其他写操作。
@@ -195,7 +211,7 @@ cd ..
 
 - 可将 `--background` 换成 `--background-image "C:\素材\背景.png"`，另支持 `--logo`、`--watermark`；无透明像素的 Logo/水印必须显式加 `--acknowledge-opaque-overlays`。当前布局仍是内部候选参数。
 - 输入/素材先安全解码与校正，再执行真实 CPU 推理；模型每次使用前检查 SHA-256，ONNX Runtime 仅加载核验后的内存字节，不自动下载、不回退到其他模型。单个会话可复用，CPU 内外线程数均固定为 1。
-- 成品命名为 `原文件名.png`，例如 `商品.jpg.png`；同名文件或目录存在即拒绝，不覆盖原图或成品。比例仅支持 `original`、`4:3`，主体保持原尺寸，扩展画布而非裁剪主体。
+- 成品命名为 `原文件名.png`，例如 `商品.jpg.png`；文件名本身已以 `.png` 结尾时只替换那一层后缀，例如 `主图.PNG` 得到 `主图.png`，不再叠加成 `主图.png.png`。历史任务保留当时写盘的文件名，重试不改名。同名文件或目录存在即拒绝，不覆盖原图或成品。比例仅支持 `original`、`4:3`，主体保持原尺寸，扩展画布而非裁剪主体。
 - 同目录独占临时文件 → 写 PNG/fsync/校验 → SQLite 登记提交意图 → 无覆盖硬链接发布 → 校验成品并登记回执 → 清理自身临时文件。文件系统不支持硬链接时明确失败，不降级为可覆盖写入。
 - 输出 JSON 包含操作编号、模型/参数快照、输入摘要、运行时与成品回执；错误时退出码为 1。用 `python -m backdropcraft.processing show --operation-id 操作编号 --data-dir .\runtime` 查询记录，进程重启后仍可读取。
 - `requires_reconciliation: true` 表示需要核对提交证据，不能当作成功或直接重跑。写出后登记失败会保留成品和临时文件；回执代表登记时的事实，不保证用户以后未改动文件。本阶段只保留对账证据，不自动恢复、删除或覆盖；文件发布与 SQLite 不是跨系统原子事务，也未完成断电恢复验收。

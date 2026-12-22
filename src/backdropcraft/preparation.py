@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import os
+import sqlite3
 import stat
 import threading
 import time
@@ -13,6 +14,7 @@ from pathlib import PurePosixPath
 
 from .capabilities import capabilities
 from .errors import AppError
+from .jobs import reservation_states
 from .materials import validate_relative_path
 from .paths import _local_path, checked_local_path
 from .planning import build_plan
@@ -287,6 +289,16 @@ class PreparationService:
                         scan_row = self._row(connection, payload["source"]["scan_id"], "scan")
                         scan = ScanManifest(**json.loads(scan_row["result"]))
                         input_root = json.loads(scan_row["metadata"])["input_root"]
+
+                def reservation_state(targets):
+                    # Submission re-checks reservations under the writer lock; the plan
+                    # only wants to warn early, so a busy database must not fail it.
+                    try:
+                        with self.store.connect() as connection:
+                            return reservation_states(connection, targets)
+                    except sqlite3.OperationalError:
+                        return ["free"] * len(targets)
+
                 result = build_plan(
                     payload,
                     settings=self.store.settings,
@@ -296,6 +308,7 @@ class PreparationService:
                     read_resource=self.store.read_resource,
                     runtime=context["runtime"],
                     check_active=lambda: self._check_stopping(kind),
+                    reservation_state=reservation_state,
                 )
                 self._check_stopping(kind)
                 for item in result["items"]:
