@@ -29,6 +29,8 @@ Local-first product image processing — AI background removal, batch compositin
 
 没有权重也能双击：选择“不启用模型”后仍可打开工作台查看全部历史、统计与成品，只是不能提交新的处理任务——程序不会假装就绪。
 
+拿的是源码而不是 Release 压缩包（`git clone` 或下载 zip 后解压）时，双击仓库根目录的 `start_local.bat` 走同一条启动流程，前提是本机已有 Python 3.12–3.14；细节见[一键启动](#一键启动start_localbat)。
+
 ## 界面导览
 
 | 页面 | 截图 |
@@ -87,6 +89,7 @@ BackdropCraft/
 ├── pyproject.toml
 ├── requirements-dev.lock
 ├── requirements-inference.lock
+├── start_local.bat        # 一键准备环境并启动源码版的双击脚本
 ├── src/backdropcraft/     # 本机服务、扫描预检、任务队列与推理
 ├── frontend/              # Vue 三页工作台与前端请求层测试
 ├── tests/                 # 临时目录和合成图片测试，不包含私人样本
@@ -107,6 +110,18 @@ BackdropCraft/
 ## 开发运行（本机工作台与单图命令）
 
 使用隔离的 Python 3.14 环境，不修改系统 Python；基础依赖与可选推理依赖分开安装。以下是开发命令，不是普通用户安装包说明。
+
+### 一键启动（start_local.bat）
+
+双击仓库根目录的 `start_local.bat`：脚本按 3.14 → 3.13 → 3.12 顺序找解释器，缺 `.venv` 就创建，再按 `requirements-inference.lock` 装依赖并以可编辑方式安装本体，缺 `frontend\dist` 时调用 `npm ci && npm run build`，最后执行 `python -m backdropcraft --desktop` 打开一次性启动链接。
+
+- `start_local.bat --check` 只做诊断（解释器、依赖、前端产物、权重是否就位），不启动服务；其余参数原样转发给 `python -m backdropcraft`，例如 `start_local.bat --choose-on-startup`。
+- 依赖是否重装由 `.venv\.startup-stamp` 里记录的锁定清单 SHA-256 与 Python 版本决定，锁定清单没变就直接跳过安装。
+- 脚本不下载权重、不改系统代理与全局配置，只写本仓库目录和 `%LOCALAPPDATA%\BackdropCraft`。权重缺失时仍能打开工作台，但不能提交任务。
+- 批处理正文是英文 ASCII：cmd.exe 按字节定位脚本行，控制台代码页不是 UTF-8 时中文行会被从中间截断，因此中文提示交给程序自己输出。
+- 首次运行需要联网装依赖；已有 `.venv` 且清单未变时不联网。不想装 Python 就用 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 的打包版，解压后双击里面的 exe。
+
+下面是等价的显式命令，便于排查与自动化。
 
 Windows PowerShell，在仓库根目录执行：
 
