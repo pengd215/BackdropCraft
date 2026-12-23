@@ -147,6 +147,16 @@ py -3.14 -m venv .venv
 - 除 health 与会话交换外所有 API 需要会话；页面外壳和本地构建资源可公开读取，但仍校验 Host/Origin。开发文档端点关闭，不提供任意文件路径下载。任务支持 job、items、directories、runs、attempts 查询，以及 queue、stats/daily；`POST /jobs/{job_id}/cancel` 和 `/retry` 需要版本、CSRF 与持久幂等 key。
 - 测试使用临时目录和程序生成的图片，不上传真实商品图。依赖安装需要联网；基础 API 运行不请求第三方服务。本地页面资源和真实模型 50 张批次已做 Python 出站阻断测试，不等于 OS 级断网验收。
 
+### 托盘常驻（v1.2.0 开发中，Windows）
+
+打包版双击、`--desktop`、`--tray` 或 `--autostart` 启动后隐藏控制台窗口，在系统托盘常驻：
+
+- 右键托盘图标：**打开工作台**（每次重新签发 5 分钟有效的一次性链接并打开默认浏览器；双击托盘图标同效）、查看状态（模型或仅查看历史）、切换**开机自启**（仅打包版，写当前用户 `HKCU\...\Run`，默认关闭）、退出。
+- 再次双击 `BackdropCraft.exe`：发现已在运行的托盘实例后请它打开工作台并自行退出，不再提示"已有服务运行"。
+- 关闭浏览器不影响服务；退出用托盘菜单"退出 BackdropCraft"。
+- `--no-tray` 关掉托盘按控制台模式运行（Ctrl+C 退出）；`--tray` 让源码方式 `python -m backdropcraft` 也显示托盘；非 Windows 自动退回控制台模式。
+- 运行日志：`<数据目录>\logs\backdropcraft.log`（超过 2 MiB 轮转为 `.log.1`）。
+
 ### 命令行部署顺序（给 agent 与自动化）
 
 从仓库链接到能提交任务，按下面顺序执行（Windows PowerShell，仓库根目录）。除第 4 步必须由人确认外，其余都可以无人值守完成。

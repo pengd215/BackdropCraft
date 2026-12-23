@@ -88,12 +88,17 @@ def apply_choice(args, selection: str | None, model_dir: Path | None) -> None:
 
 def choose_model(args, dialogs, choose_directory) -> bool:
     """Resolve the local model for this launch, asking at most once per machine."""
-    args.open_browser = True
+    autostart = bool(getattr(args, "autostart", False))
+    args.open_browser = not autostart
     if args.model:
         return True  # The CLI has already required explicit experimental acknowledgement.
     remembered = None if args.choose_on_startup else startup.resolve(args.data_dir)
     if remembered is not None:
         apply_choice(args, remembered["model_selection"], remembered["model_dir"])
+        return True
+    if autostart:
+        # Windows login start must never block on a dialog; history-only view is safe.
+        apply_choice(args, None, None)
         return True
     answer = dialogs.askyesnocancel(
         "BackdropCraft · 本机实验预览包",
@@ -185,6 +190,8 @@ def show_startup_error() -> None:
 
 
 def configure_startup(args) -> bool:
+    if getattr(args, "autostart", False):
+        return choose_model(args, NativeDialogs(), None)
     try:
         import tkinter as tk
 

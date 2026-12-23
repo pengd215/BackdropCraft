@@ -31,7 +31,8 @@ NOTICE = """BackdropCraft v{version} - 本机实验预览包 / Native experiment
 实验启用：BackdropCraft --model u2net|u2netp --model-dir <本机目录> --acknowledge-experimental
 默认模型目录为 <用户数据目录>/models，需自行放入已核验的 u2net.onnx / u2netp.onnx。
 必须保留完整 onedir 目录，不能单独复制可执行文件。
-关闭浏览器不会停止服务，在控制台按 Ctrl+C 停止；不要分享一次性启动链接。
+关闭浏览器不会停止服务；双击默认常驻系统托盘，右键托盘图标可打开工作台、切换开机自启或退出；
+--no-tray 按控制台模式运行并在控制台按 Ctrl+C 停止；不要分享一次性启动链接。
 用户数据默认存于 Windows LOCALAPPDATA/BackdropCraft 或 macOS
 ~/Library/Application Support/BackdropCraft，程序升级只替换程序目录，不删除数据。
 运行时离线不等于依赖安装已离线。构建脚本仅使用已安装依赖和现有 frontend/dist。

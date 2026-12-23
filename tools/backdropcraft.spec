@@ -11,6 +11,7 @@ datas = [
     (str(inputs / "PREVIEW-NOTICE.txt"), "."),
     (str(inputs / "BUILD-MANIFEST.json"), "."),
     (str(inputs / "THIRD-PARTY-LICENSES"), "THIRD-PARTY-LICENSES"),
+    (str(inputs / "src" / "backdropcraft" / "assets"), "backdropcraft/assets"),
 ]
 # rembg verifies its installed version at runtime. Include transitive metadata for
 # libraries which use importlib.metadata, without copying any model directory.
@@ -22,7 +23,9 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=[
-        "backdropcraft.desktop", "tkinter", "tkinter.filedialog", "tkinter.messagebox",
+        "backdropcraft.desktop", "backdropcraft.tray", "backdropcraft.autostart",
+        "backdropcraft.instance", "backdropcraft.logs",
+        "tkinter", "tkinter.filedialog", "tkinter.messagebox",
         "uvicorn.loops.asyncio", "uvicorn.protocols.http.h11_impl", "uvicorn.lifespan.on",
         "onnxruntime", "rembg.sessions.base",
     ],
@@ -39,7 +42,8 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [], exclude_binaries=True, name="BackdropCraft",
     debug=False, bootloader_ignore_signals=False, strip=False, upx=False,
-    console=True, disable_windowed_traceback=False, target_arch=None,
+    console=True, hide_console="hide-early", disable_windowed_traceback=False, target_arch=None,
+    icon=str(inputs / "src" / "backdropcraft" / "assets" / "backdropcraft.ico"),
     codesign_identity=None, entitlements_file=None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="BackdropCraft")
