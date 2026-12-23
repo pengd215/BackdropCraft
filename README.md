@@ -29,7 +29,7 @@ Local-first product image processing — AI background removal, batch compositin
 
 没有权重也能双击：选择“不启用模型”后仍可打开工作台查看全部历史、统计与成品，只是不能提交新的处理任务——程序不会假装就绪。
 
-拿的是源码而不是 Release 压缩包（`git clone` 或下载 zip 后解压）时，双击仓库根目录的 `start_local.bat` 走同一条启动流程，前提是本机已有 Python 3.12–3.14；细节见[一键启动](#一键启动start_localbat)。
+拿的是源码而不是 Release 压缩包（`git clone` 或下载 zip 后解压）时，双击仓库根目录的 `start_local.bat` 走同一条启动流程，前提是本机已有 Python 3.12–3.14（首次构建前端还需 Node 22）；想省掉手动找权重的步骤，可在终端运行 `start_local.bat --install-model u2netp`，它先问 `y/N` 再下载并校验。细节见[一键启动](#一键启动start_localbat)与[命令行部署顺序](#命令行部署顺序给-agent-与自动化)。
 
 ## 界面导览
 
@@ -116,8 +116,9 @@ BackdropCraft/
 双击仓库根目录的 `start_local.bat`：脚本按 3.14 → 3.13 → 3.12 顺序找解释器，缺 `.venv` 就创建，再按 `requirements-inference.lock` 装依赖并以可编辑方式安装本体，缺 `frontend\dist` 时调用 `npm ci && npm run build`，最后执行 `python -m backdropcraft --desktop` 打开一次性启动链接。
 
 - `start_local.bat --check` 只做诊断（解释器、依赖、前端产物、权重是否就位），不启动服务；其余参数原样转发给 `python -m backdropcraft`，例如 `start_local.bat --choose-on-startup`。
+- `start_local.bat --install-model u2netp`（或 `u2net`）显式下载一个实验权重：脚本先打印来源、目标路径与实验/许可限制，输入 `y` 才调用 `backdropcraft.models install`，按固定 SHA-256 校验后放进 `%LOCALAPPDATA%\BackdropCraft\models`，随后直接用该模型启动；输入其他内容则什么都不下载。
 - 依赖是否重装由 `.venv\.startup-stamp` 里记录的锁定清单 SHA-256 与 Python 版本决定，锁定清单没变就直接跳过安装。
-- 脚本不下载权重、不改系统代理与全局配置，只写本仓库目录和 `%LOCALAPPDATA%\BackdropCraft`。权重缺失时仍能打开工作台，但不能提交任务。
+- 脚本默认不下载权重、不改系统代理与全局配置，只写本仓库目录和 `%LOCALAPPDATA%\BackdropCraft`。权重缺失时仍能打开工作台，但不能提交任务。
 - 批处理正文是英文 ASCII：cmd.exe 按字节定位脚本行，控制台代码页不是 UTF-8 时中文行会被从中间截断，因此中文提示交给程序自己输出。
 - 首次运行需要联网装依赖；已有 `.venv` 且清单未变时不联网。不想装 Python 就用 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 的打包版，解压后双击里面的 exe。
 
@@ -144,6 +145,29 @@ py -3.14 -m venv .venv
 - 清单游标绑定资源版本和筛选条件，跨重启有效；更换筛选或版本后需重新分页。计划冻结配置、素材哈希和输入指纹，有效计划保护引用的副本；不自动删除历史或暂存文件。
 - 除 health 与会话交换外所有 API 需要会话；页面外壳和本地构建资源可公开读取，但仍校验 Host/Origin。开发文档端点关闭，不提供任意文件路径下载。任务支持 job、items、directories、runs、attempts 查询，以及 queue、stats/daily；`POST /jobs/{job_id}/cancel` 和 `/retry` 需要版本、CSRF 与持久幂等 key。
 - 测试使用临时目录和程序生成的图片，不上传真实商品图。依赖安装需要联网；基础 API 运行不请求第三方服务。本地页面资源和真实模型 50 张批次已做 Python 出站阻断测试，不等于 OS 级断网验收。
+
+### 命令行部署顺序（给 agent 与自动化）
+
+从仓库链接到能提交任务，按下面顺序执行（Windows PowerShell，仓库根目录）。除第 4 步必须由人确认外，其余都可以无人值守完成。
+
+前提（脚本遇到缺失会停下提示，不会替你安装）：Windows 64 位；Python 3.12–3.14（`py -3.14` 或 PATH 里已就绪的 `python`）；Node 22 与 npm，只在首次构建前端时需要；能访问 PyPI、npm registry 与 `api.github.com`。
+
+| 步骤 | 做什么 | 命令或说明 |
+| --- | --- | --- |
+| 1 | 取代码 | `git clone https://github.com/pengd215/BackdropCraft.git; cd BackdropCraft`；仓库不含模型权重与 `frontend\dist` |
+| 2 | 环境与依赖 | `start_local.bat --check` 只诊断；`start_local.bat` 会建 `.venv`、按 `requirements-inference.lock` 装依赖、可编辑安装本体并构建前端。等价显式命令见上一节 |
+| 3 | 手工构建前端（跳过脚本时） | `cd frontend; npm ci --no-audit --no-fund; npm run build; cd ..`；缺产物时页面只显示「前端尚未构建」 |
+| 4 | 安装实验权重（**需要人确认**） | `start_local.bat --install-model u2netp`（快，约 4.4 MB）或 `u2net`（质量优先，约 168 MB）：脚本打印来源、目标路径与实验/许可限制，输入 `y` 才下载校验并直接以该模型启动。等价命令：`... -m backdropcraft.models install --model u2netp --model-dir .\models --acknowledge-experimental` |
+| 5 | 无人值守启动 | `start_local.bat --model u2netp --acknowledge-experimental`；或不弹选择页、不开浏览器的 `.\.venv\Scripts\python.exe -m backdropcraft --model u2netp --acknowledge-experimental --port 8765` |
+| 6 | 拿到会话 | 从 stdout 读 `一次性启动凭据… http://127.0.0.1:<端口>/#bootstrap=<token>`（5 分钟有效）；先交换会话再调 `/api/v1/...`，`GET /api/v1/health` 不需要会话 |
+
+给 agent 的硬约束：
+
+- **模型权重不会自动安装**：`start_local.bat` 不带 `--install-model` 时只报告缺失，桌面选择页只列本机已通过 SHA-256 校验的权重，任何启动都不会下载。`--acknowledge-experimental`（或安装提示里输入 `y`）代表用户确认「实验性 ONNX 权重、仅本地实验、非商业」；agent 必须先让用户确认，不能替用户点头。
+- 权重缺失时 `GET /api/v1/capabilities` 的 `blocking_reasons` 含 `MODEL_NOT_READY` 与 `WORKER_NOT_READY`：工作台能看历史，提交任务会被拒。这是预期状态，不是脚本坏了。
+- 下载走 `api.github.com` 的发布资产接口（未登录 60 次/小时/IP）。如果网络只放行 `github.com`，`models install` 会报 `MODEL_DOWNLOAD_FAILED`，只能由用户手工把 `u2netp.onnx` / `u2net.onnx` 放进 `%LOCALAPPDATA%\BackdropCraft\models\`，程序按 SHA-256 认文件，不认来源。
+- 许可为 PolyForm Noncommercial 1.0.0，仅限非商业使用；把链接转给他人同样受此约束。桌面端与 `--desktop` 使用一次性启动链接里的会话；直接打开根地址拿不到 API 会话。
+- 干净机器上的首次安装（无 Python、无 Node、无 `.venv`、非中文代码页、代理受限网络）尚未实机验收；只有 Windows x64 有打包产物，Mac 未构建。
 
 ### 构建并启动三页工作台
 
