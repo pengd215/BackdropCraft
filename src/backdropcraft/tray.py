@@ -74,6 +74,13 @@ def default_icon_path() -> Path | None:
 if os.name == "nt":
     from ctypes import wintypes
 
+    # 3.12/3.13 wintypes lacks HCURSOR/HBRUSH/HMODULE aliases; plain handles are portable.
+    HANDLE = ctypes.c_void_p
+    HICON = HANDLE
+    HMENU = HANDLE
+    HINSTANCE = HANDLE
+    HMODULE = HANDLE
+
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
     _shell32 = ctypes.WinDLL("shell32", use_last_error=True)
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -89,13 +96,13 @@ if os.name == "nt":
             ("lpfnWndProc", _WNDPROC),
             ("cbClsExtra", ctypes.c_int),
             ("cbWndExtra", ctypes.c_int),
-            ("hInstance", wintypes.HINSTANCE),
-            ("hIcon", wintypes.HICON),
-            ("hCursor", wintypes.HCURSOR),
-            ("hbrBackground", wintypes.HBRUSH),
+            ("hInstance", HINSTANCE),
+            ("hIcon", HICON),
+            ("hCursor", HANDLE),
+            ("hbrBackground", HANDLE),
             ("lpszMenuName", wintypes.LPCWSTR),
             ("lpszClassName", wintypes.LPCWSTR),
-            ("hIconSm", wintypes.HICON),
+            ("hIconSm", HICON),
         ]
 
     class _NOTIFYICONDATAW(ctypes.Structure):
@@ -105,7 +112,7 @@ if os.name == "nt":
             ("uID", wintypes.UINT),
             ("uFlags", wintypes.UINT),
             ("uCallbackMessage", wintypes.UINT),
-            ("hIcon", wintypes.HICON),
+            ("hIcon", HICON),
             ("szTip", wintypes.WCHAR * 128),
             ("dwState", wintypes.DWORD),
             ("dwStateMask", wintypes.DWORD),
@@ -114,7 +121,7 @@ if os.name == "nt":
             ("szInfoTitle", wintypes.WCHAR * 64),
             ("dwInfoFlags", wintypes.DWORD),
             ("guidItem", ctypes.c_byte * 16),
-            ("hBalloonIcon", wintypes.HICON),
+            ("hBalloonIcon", HICON),
         ]
 
     _user32.DefWindowProcW.argtypes = [
@@ -125,7 +132,7 @@ if os.name == "nt":
     ]
     _user32.DefWindowProcW.restype = ctypes.c_ssize_t
     _user32.RegisterClassExW.argtypes = [ctypes.POINTER(_WNDCLASSEXW)]
-    _user32.RegisterClassExW.restype = wintypes.ATOM
+    _user32.RegisterClassExW.restype = ctypes.c_ushort
     _user32.CreateWindowExW.argtypes = [
         wintypes.DWORD,
         wintypes.LPCWSTR,
@@ -136,8 +143,8 @@ if os.name == "nt":
         ctypes.c_int,
         ctypes.c_int,
         wintypes.HWND,
-        wintypes.HMENU,
-        wintypes.HINSTANCE,
+        HMENU,
+        HINSTANCE,
         ctypes.c_void_p,
     ]
     _user32.CreateWindowExW.restype = wintypes.HWND
@@ -159,31 +166,31 @@ if os.name == "nt":
     _user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
     _user32.DispatchMessageW.restype = ctypes.c_ssize_t
     _user32.LoadImageW.argtypes = [
-        wintypes.HINSTANCE,
+        HINSTANCE,
         wintypes.LPCWSTR,
         wintypes.UINT,
         ctypes.c_int,
         ctypes.c_int,
         wintypes.UINT,
     ]
-    _user32.LoadImageW.restype = wintypes.HANDLE
-    _user32.LoadIconW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
-    _user32.LoadIconW.restype = wintypes.HICON
-    _user32.DestroyIcon.argtypes = [wintypes.HICON]
+    _user32.LoadImageW.restype = HANDLE
+    _user32.LoadIconW.argtypes = [HINSTANCE, ctypes.c_void_p]
+    _user32.LoadIconW.restype = HICON
+    _user32.DestroyIcon.argtypes = [HICON]
     _user32.DestroyIcon.restype = wintypes.BOOL
     _user32.GetSystemMetrics.argtypes = [ctypes.c_int]
     _user32.GetSystemMetrics.restype = ctypes.c_int
     _user32.CreatePopupMenu.argtypes = []
-    _user32.CreatePopupMenu.restype = wintypes.HMENU
+    _user32.CreatePopupMenu.restype = HMENU
     _user32.AppendMenuW.argtypes = [
-        wintypes.HMENU,
+        HMENU,
         wintypes.UINT,
         ctypes.c_size_t,
         wintypes.LPCWSTR,
     ]
     _user32.AppendMenuW.restype = wintypes.BOOL
     _user32.TrackPopupMenuEx.argtypes = [
-        wintypes.HMENU,
+        HMENU,
         wintypes.UINT,
         ctypes.c_int,
         ctypes.c_int,
@@ -191,14 +198,14 @@ if os.name == "nt":
         ctypes.c_void_p,
     ]
     _user32.TrackPopupMenuEx.restype = wintypes.UINT
-    _user32.DestroyMenu.argtypes = [wintypes.HMENU]
+    _user32.DestroyMenu.argtypes = [HMENU]
     _user32.DestroyMenu.restype = wintypes.BOOL
     _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     _user32.SetForegroundWindow.restype = wintypes.BOOL
     _user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
     _user32.GetCursorPos.restype = wintypes.BOOL
     _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-    _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+    _kernel32.GetModuleHandleW.restype = HMODULE
     _shell32.Shell_NotifyIconW.argtypes = [
         wintypes.DWORD,
         ctypes.POINTER(_NOTIFYICONDATAW),
