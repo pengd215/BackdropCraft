@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WEIGHT_SUFFIXES = (".onnx", ".onnx.data", ".pth", ".pt", ".ckpt", ".safetensors")
 NOTICE = """BackdropCraft v{version} - 本机实验预览包 / Native experimental preview
 非签名安装器。仅在构建清单指定的本机平台构建，不代表跨平台或干净机验收。
-项目代码采用 PolyForm Noncommercial 1.0.0，参见 LICENSE。
-未打包实验权重；ONNX 转换链尚未充分核验，不能视为商用或再分发权利确认。
+项目代码采用 Apache-2.0 许可（可商用），参见 LICENSE；第三方代码与模型权重适用各自许可。
+未打包实验权重；ONNX 权重按 U-2-Net Apache-2.0 记录，转换链溯源与训练数据边界见 README 权重表。
 普通启动绝不自动下载模型；可无模型查看历史。
 双击 BackdropCraft 启动原生提示页；首次选择并确认实验模型后记住在本机数据目录，
 以后双击直接启用；--choose-on-startup 重新询问，--forget-startup-choice 清除记忆。

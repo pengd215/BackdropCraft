@@ -8,7 +8,7 @@ from backdropcraft import startup
 from backdropcraft.models import MODEL_SELECTIONS, available_models, matches_spec
 
 EXPERIMENTAL_NOTICE = (
-    "此 ONNX 转换链尚未充分核验，仅供本地实验；质量、授权溯源仍有限制。\n"
+    "此 ONNX 转换链尚未充分核验，质量与授权溯源仍有限制，详见 README 的权重表。\n"
     "权重不随程序分发，此操作只校验你已自行取得的本地文件。\n"
     "本机记录该选择后，以后双击直接启用；可用 --choose-on-startup 重新询问。\n\n"
     "是否明确确认以上限制并启用 {selection}？"
@@ -101,13 +101,13 @@ def choose_model(args, dialogs, choose_directory) -> bool:
         apply_choice(args, None, None)
         return True
     answer = dialogs.askyesnocancel(
-        "BackdropCraft · 本机实验预览包",
+        "BackdropCraft · 本机预览包",
         "本包不含模型，不自动下载。\n\n"
         "“是”：选择本机已存在且校验通过的实验模型。\n"
         "“否”：不启用模型，打开工作台查看历史。\n"
         "“取消”：退出。\n\n"
-        "非签名实验预览，仅限非商业使用。关闭浏览器不会停止本机服务，"
-        "请在控制台按 Ctrl+C 退出。",
+        "非签名预览包；项目代码采用 Apache-2.0 许可，模型权重与第三方代码适用各自许可。\n"
+        "关闭浏览器不会停止服务：右键托盘图标可退出，--no-tray 时在控制台按 Ctrl+C。",
         default="no",
     )
     if answer is None:
@@ -158,7 +158,7 @@ def choose_model(args, dialogs, choose_directory) -> bool:
             apply_choice(args, None, None)
             return True
     if not dialogs.askyesno(
-        "实验模型确认（不是商用或再分发授权）",
+        "实验模型确认（质量与来源限制）",
         EXPERIMENTAL_NOTICE.format(selection=selection),
         default="no",
     ):

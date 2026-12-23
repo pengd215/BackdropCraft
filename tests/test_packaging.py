@@ -86,7 +86,7 @@ def fake_project(root):
     (root / "frontend/dist/assets/app.js").write_text("console.log('offline')", encoding="utf-8")
     (root / "src/backdropcraft").mkdir(parents=True)
     (root / "src/backdropcraft/__main__.py").write_text("pass\n", encoding="utf-8")
-    (root / "LICENSE").write_text("PolyForm Noncommercial", encoding="utf-8")
+    (root / "LICENSE").write_text("Apache License 2.0", encoding="utf-8")
     (root / "models").mkdir()
     (root / "models/u2netp.onnx").write_bytes(b"do not distribute")
 

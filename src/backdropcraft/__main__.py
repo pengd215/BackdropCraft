@@ -130,7 +130,9 @@ def stop_resident(state: dict) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     arguments = list(sys.argv[1:] if argv is None else argv)
-    parser = argparse.ArgumentParser(description="BackdropCraft 本机实验预览包（非签名安装器）")
+    parser = argparse.ArgumentParser(
+        description="BackdropCraft 本机预览包（Apache-2.0，非签名安装器）"
+    )
     parser.add_argument("--port", type=int, default=0, help="回环端口，0 表示自动分配")
     parser.add_argument(
         "--data-dir", type=Path, default=default_data_dir(), help="本机运行数据目录（升级保留）"
@@ -170,7 +172,7 @@ def main(argv: list[str] | None = None) -> None:
         print("已清除记住的启动选择。" if removed else "本机没有记住的启动选择。", flush=True)
         args.choose_on_startup = True
     if args.model and not args.acknowledge_experimental:
-        parser.error("启用实验模型需要 --acknowledge-experimental，且不得视为商用授权。")
+        parser.error("启用实验模型需要 --acknowledge-experimental，确认模型质量与来源限制。")
     if not 0 <= args.port <= 65535:
         parser.error("端口必须在 0–65535 之间。")
     frozen = bool(getattr(sys, "frozen", False))
@@ -219,7 +221,7 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"运行日志：{log_path}", flush=True)
             token = app.state.sessions.issue_bootstrap()
             url = f"{settings.origin}/#bootstrap={token}"
-            print("BackdropCraft 本机实验预览包（非签名安装器）", flush=True)
+            print("BackdropCraft 本机预览包（非签名安装器，Apache-2.0）", flush=True)
             print(f"本机 API：{settings.origin}/api/v1", flush=True)
             print(f"一次性启动凭据（5 分钟有效，仅在本机使用）：{url}", flush=True)
             print("请在浏览器打开一次性启动链接；请勿分享启动凭据。", flush=True)
