@@ -334,7 +334,9 @@ def test_real_native_bundle_history_lock_resources_and_spawn(tmp_path):
             assert reused.status_code == 401
             runtime = client.get("/api/v1/capabilities").json()["runtime"]
             if model_dir:
-                deadline = time.monotonic() + 90
+                # A frozen spawn child can take minutes on slow or AV-scanned disks
+                # (measured 83-148 s on the 2026-12 build machine, for v1.0.1 too).
+                deadline = time.monotonic() + 240
                 wait = threading.Event()
                 while not runtime["worker_ready"] and time.monotonic() < deadline:
                     wait.wait(0.2)
@@ -440,7 +442,8 @@ def test_real_native_bundle_double_click_uses_the_remembered_model(tmp_path):
             assert exchanged.status_code == 200, exchanged.text
             csrf = exchanged.json()["csrf_token"]
             runtime = client.get("/api/v1/capabilities").json()["runtime"]
-            deadline = time.monotonic() + 120
+            # Same frozen-child startup budget as the spawn test above.
+            deadline = time.monotonic() + 240
             while not runtime["worker_ready"] and time.monotonic() < deadline:
                 time.sleep(0.5)
                 runtime = client.get("/api/v1/capabilities").json()["runtime"]
