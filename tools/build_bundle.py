@@ -134,7 +134,12 @@ def require_environment() -> dict:
 
     if "CPUExecutionProvider" not in onnxruntime.get_available_providers():
         raise ValueError("Installed ONNX runtime does not provide CPU execution.")
-    return {d.metadata["Name"]: d.version for d in metadata.distributions()}
+    packages = {d.metadata["Name"]: d.version for d in metadata.distributions()}
+    # A leftover src/*.egg-info from an older editable install shows up next to the
+    # real dist-info and can win the dict overwrite; the bundled source version is
+    # the one in pyproject.toml.
+    packages["backdropcraft"] = project_version()
+    return packages
 
 
 def is_notice(name: str) -> bool:
