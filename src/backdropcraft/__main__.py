@@ -7,6 +7,7 @@ if __name__ == "__main__":
 import argparse
 import asyncio
 import json
+import logging
 import os
 import socket
 import sys
@@ -21,6 +22,8 @@ from backdropcraft.app import create_app
 from backdropcraft.config import Settings
 from backdropcraft.errors import AppError
 from backdropcraft.models import MODEL_SELECTIONS
+
+logger = logging.getLogger(__name__)
 
 
 def default_data_dir() -> Path:
@@ -71,9 +74,65 @@ class ReadyServer(uvicorn.Server):
             await asyncio.to_thread(self.ready)
 
 
+def tray_requested(args, *, frozen: bool, arguments: list[str]) -> bool:
+    if args.no_tray:
+        return False
+    return bool(args.tray or args.autostart or args.desktop or (frozen and not arguments))
+
+
+def make_workbench_opener(app, settings: Settings):
+    def open_workbench() -> None:
+        token = app.state.sessions.issue_bootstrap()
+        url = f"{settings.origin}/#bootstrap={token}"
+        print(f"已重新签发一次性启动凭据（5 分钟有效）：{url}", flush=True)
+        if not open_ready_browser(settings.origin, url):
+            print("未能自动打开浏览器，请手动打开上方一次性启动凭据。", flush=True)
+
+    return open_workbench
+
+
+def start_resident(server, settings: Settings, open_workbench, state: dict) -> None:
+    from backdropcraft import autostart, instance, tray
+
+    control = instance.ControlServer(settings.data_dir, open_workbench)
+    if control.start():
+        state["control"] = control
+    else:
+        print("单实例唤起不可用；再次启动会提示已有服务运行。", flush=True)
+
+    def status_text() -> str:
+        if settings.model_selection:
+            return f"模型：{settings.model_selection} · 运行中"
+        return "运行中 · 未启用模型（仅查看历史）"
+
+    icon = tray.TrayIcon(
+        tooltip="BackdropCraft · 本机服务运行中",
+        on_open=open_workbench,
+        on_quit=lambda: setattr(server, "should_exit", True),
+        status_text=status_text,
+        autostart=autostart.AutoStart() if autostart.available() else None,
+    )
+    if icon.start():
+        state["tray"] = icon
+    else:
+        print("托盘图标不可用（例如无桌面会话）；服务仍在运行，按 Ctrl+C 退出。", flush=True)
+
+
+def stop_resident(state: dict) -> None:
+    for key in ("tray", "control"):
+        component = state.pop(key, None)
+        if component is not None:
+            try:
+                component.stop()
+            except Exception:
+                logger.exception("Stopping %s failed", key)
+
+
 def main(argv: list[str] | None = None) -> None:
     arguments = list(sys.argv[1:] if argv is None else argv)
-    parser = argparse.ArgumentParser(description="BackdropCraft 本机实验预览包（非签名安装器）")
+    parser = argparse.ArgumentParser(
+        description="BackdropCraft 本机预览包（Apache-2.0，非签名安装器）"
+    )
     parser.add_argument("--port", type=int, default=0, help="回环端口，0 表示自动分配")
     parser.add_argument(
         "--data-dir", type=Path, default=default_data_dir(), help="本机运行数据目录（升级保留）"
@@ -96,6 +155,15 @@ def main(argv: list[str] | None = None) -> None:
         "--choose-on-startup", action="store_true", help="忽略已记住的本机模型选择，重新询问"
     )
     parser.add_argument("--forget-startup-choice", action="store_true", help="清除记住的启动选择")
+    parser.add_argument(
+        "--tray", action="store_true", help="常驻系统托盘（Windows）：关闭窗口后继续运行"
+    )
+    parser.add_argument("--no-tray", action="store_true", help="不启用托盘常驻，按控制台方式运行")
+    parser.add_argument(
+        "--autostart",
+        action="store_true",
+        help="开机自启入口：不弹选择页、不打开浏览器，按记住的选择常驻托盘",
+    )
     args = parser.parse_args(arguments)
     args.data_dir = Path(args.data_dir).absolute()
     args.choose_on_startup = bool(args.choose_on_startup)
@@ -104,10 +172,24 @@ def main(argv: list[str] | None = None) -> None:
         print("已清除记住的启动选择。" if removed else "本机没有记住的启动选择。", flush=True)
         args.choose_on_startup = True
     if args.model and not args.acknowledge_experimental:
-        parser.error("启用实验模型需要 --acknowledge-experimental，且不得视为商用授权。")
+        parser.error("启用实验模型需要 --acknowledge-experimental，确认模型质量与来源限制。")
     if not 0 <= args.port <= 65535:
         parser.error("端口必须在 0–65535 之间。")
-    if args.desktop or (getattr(sys, "frozen", False) and not arguments):
+    frozen = bool(getattr(sys, "frozen", False))
+    tray_wanted = tray_requested(args, frozen=frozen, arguments=arguments)
+    if tray_wanted and os.name != "nt":
+        print("托盘常驻只在 Windows 上可用，已按控制台模式运行。", flush=True)
+        tray_wanted = False
+    if tray_wanted:
+        from backdropcraft import instance
+
+        if args.autostart:
+            if instance.send_request(args.data_dir, "ping"):
+                return
+        elif instance.send_request(args.data_dir, "open"):
+            print("BackdropCraft 已在运行，已请求它打开工作台。", flush=True)
+            return
+    if args.desktop or args.autostart or args.choose_on_startup or (frozen and not arguments):
         from backdropcraft.desktop import configure_startup
 
         if not configure_startup(args):
@@ -130,15 +212,27 @@ def main(argv: list[str] | None = None) -> None:
         )
         try:
             app = create_app(settings)
+            open_workbench = make_workbench_opener(app, settings)
+            if tray_wanted:
+                from backdropcraft import logs
+
+                log_path = logs.install(settings.data_dir)
+                if log_path is not None:
+                    print(f"运行日志：{log_path}", flush=True)
             token = app.state.sessions.issue_bootstrap()
             url = f"{settings.origin}/#bootstrap={token}"
-            print("BackdropCraft 本机实验预览包（非签名安装器）", flush=True)
+            print("BackdropCraft 本机预览包（非签名安装器，Apache-2.0）", flush=True)
             print(f"本机 API：{settings.origin}/api/v1", flush=True)
             print(f"一次性启动凭据（5 分钟有效，仅在本机使用）：{url}", flush=True)
             print("请在浏览器打开一次性启动链接；请勿分享启动凭据。", flush=True)
             print(
                 "关闭本机服务请在此窗口按 Ctrl+C；升级仅替换程序目录，不删除用户数据。", flush=True
             )
+            if tray_wanted:
+                print(
+                    "常驻托盘：关闭浏览器后服务继续运行；右键托盘图标可打开工作台、切换开机自启或退出。",
+                    flush=True,
+                )
             if args.model:
                 print(
                     f"已启用实验性 CPU 抠图模型 {args.model}，模型目录：{settings.model_dir}。"
@@ -159,12 +253,21 @@ def main(argv: list[str] | None = None) -> None:
                 ws="none",
                 lifespan="on",
             )
-            server = (
-                ReadyServer(config, lambda: open_ready_browser(settings.origin, url))
-                if args.open_browser
-                else uvicorn.Server(config)
-            )
-            server.run(sockets=[sock])
+            state: dict = {}
+            server = uvicorn.Server(config)
+            if args.open_browser or tray_wanted:
+
+                def on_ready() -> None:
+                    if tray_wanted:
+                        start_resident(server, settings, open_workbench, state)
+                    if args.open_browser:
+                        open_ready_browser(settings.origin, url)
+
+                server = ReadyServer(config, on_ready)
+            try:
+                server.run(sockets=[sock])
+            finally:
+                stop_resident(state)
             if not getattr(server, "started", True):
                 parser.exit(1, "服务未能启动：请检查上方错误、数据目录权限或已运行的实例。\n")
         except AppError as error:

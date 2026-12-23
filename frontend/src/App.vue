@@ -35,7 +35,7 @@ async function confirmRecovery() {
     <aside class="sidebar">
       <RouterLink to="/workbench" class="brand" aria-label="幕匠工作台"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="3" y="3" width="22" height="22" rx="5" stroke="currentColor" stroke-width="1.5"/><path d="M8 20V8h12M8 17l5-5 7 8" stroke="currentColor" stroke-width="1.5"/><path d="M18 6v6m-3-3h6" stroke="currentColor" stroke-width="1.5"/></svg><span>幕匠<small>BackdropCraft</small></span></RouterLink>
       <nav aria-label="主要导航"><RouterLink to="/dashboard">仪表盘</RouterLink><RouterLink to="/workbench">工作台</RouterLink><RouterLink to="/jobs" :class="{ 'router-link-active': route.path.startsWith('/jobs') }">任务进度</RouterLink></nav>
-      <div class="sidebar-footer"><span>本地处理</span><details><summary>非商业使用许可</summary><p>本项目仅供非商业使用。使用与分发前请阅读随附 LICENSE；模型许可与来源单独核验。</p></details></div>
+      <div class="sidebar-footer"><span>本地处理</span><details><summary>Apache-2.0 许可</summary><p>本项目自有代码与文档采用 Apache-2.0 许可（可商用）。使用与分发前请阅读随附 LICENSE；模型权重、第三方代码与素材适用各自许可。</p></details></div>
     </aside>
     <div class="workspace">
       <header class="topbar"><h1>{{ route.meta.title || '工作台' }}</h1><span :class="['connection', { warning: !runtimeReady || connection.offline }]">{{ connection.initializing ? '正在连接本机服务' : !connection.authorized ? '需要本机启动凭据' : connection.offline ? '连接中断 · 状态未更新' : '本机服务已连接' }}</span></header>

@@ -50,8 +50,8 @@ if "%MODE%"=="help" goto :usage
 
 echo ==========================================================
 echo   BackdropCraft local start
-echo   Source available, NOT licensed for commercial use
-echo   (PolyForm Noncommercial 1.0.0). Loopback 127.0.0.1 only.
+echo   Project code: Apache-2.0 (commercial use permitted).
+echo   Loopback 127.0.0.1 only. Weights are never bundled.
 echo   Weights download only with --install-model after you type y.
 echo ==========================================================
 
@@ -124,8 +124,8 @@ echo Model install requested: %WNAME% ^(%WSIZE%^)
 echo   Download: rembg release asset via https://api.github.com
 echo   Target  : %WDIR%\%WNAME%
 echo   The file is checked against a pinned SHA-256 before it is kept.
-echo   This is an experimental U2Net conversion for local experiments only,
-echo   covered by PolyForm Noncommercial 1.0.0. It is NOT a commercial licence.
+echo   Experimental U2Net weight; quality and provenance limits: see README.
+echo   Project code is Apache-2.0; weight licence evidence is in README.
 set "ANS="
 set /p "ANS=Type y and press Enter to download and confirm the notice: "
 if /i not "%ANS%"=="y" (

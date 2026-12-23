@@ -6,7 +6,7 @@
 
 Local-first product image processing — AI background removal, batch compositing, logos and watermarks, running entirely on your own machine.
 
-> **许可提示**：源码公开，但采用 [PolyForm Noncommercial 1.0.0](LICENSE)，**仅限非商业使用**，不是 OSI 定义的开源许可。商用需另行取得书面授权，详见[代码与模型许可](#代码与模型许可)。
+> **许可提示**：项目自有代码与文档采用 [Apache License 2.0](LICENSE)，可用于商业与非商业用途并附带专利授权；模型权重、第三方代码与用户素材适用各自许可，详见[代码与模型许可](#代码与模型许可)。
 
 ## 效果展示
 
@@ -55,7 +55,7 @@ Local-first product image processing — AI background removal, batch compositin
 - 两个已核验实验权重（u2net、u2netp）本机安装后即可被自动发现，首次确认实验限制后记住选择；程序包与仓库都不含权重。源码启动可用 `start_local.bat --install-model u2netp` 显式安装（先问 `y/N`）。
 - 删除成品后同名可以重跑：历史任务的成品预留只有在「已登记回执 + 任务已终态 + 卷可见且名字确实不在原位」时才随下次提交释放，预检以警告 `OUTPUT_RESERVATION_STALE` 提前呈现、活占用仍阻断；运行中任务、缺回执和掉线卷保持占用。成品名只替换最后一层 `.png`（`主图.PNG` → `主图.png`），历史 `.png.png` 任务保留原名仍可重试。
 - 增量跳过仍关闭；缺少可靠回执的现存输出保持中断，不能覆盖或猜成功。物理断电、OS 级断网、普通用户安装和多平台验收未完成。
-- 项目采用 PolyForm Noncommercial 1.0.0 非商业许可；不规划收费、账号、订阅或云端服务。旧工具源码不在本仓库。
+- 项目自有代码采用 Apache-2.0 许可（v1.2.0 起，可商用；v1.0.0–v1.1.0 已发布的副本仍受当时的 PolyForm Noncommercial 1.0.0 约束）；不规划收费、账号、订阅或云端服务。旧工具源码不在本仓库。
 
 ## 后续版本计划
 
@@ -86,7 +86,7 @@ BackdropCraft/
 ├── README.md              # 本文件：效果展示、快速开始、运行与验收说明
 ├── 开发规范.md             # 命名、分支、提交、测试、发布规则
 ├── CHANGELOG.md           # 版本发布记录
-├── LICENSE                # PolyForm Noncommercial 1.0.0
+├── LICENSE                # Apache-2.0
 ├── pyproject.toml
 ├── requirements-dev.lock
 ├── requirements-inference.lock
@@ -147,6 +147,16 @@ py -3.14 -m venv .venv
 - 除 health 与会话交换外所有 API 需要会话；页面外壳和本地构建资源可公开读取，但仍校验 Host/Origin。开发文档端点关闭，不提供任意文件路径下载。任务支持 job、items、directories、runs、attempts 查询，以及 queue、stats/daily；`POST /jobs/{job_id}/cancel` 和 `/retry` 需要版本、CSRF 与持久幂等 key。
 - 测试使用临时目录和程序生成的图片，不上传真实商品图。依赖安装需要联网；基础 API 运行不请求第三方服务。本地页面资源和真实模型 50 张批次已做 Python 出站阻断测试，不等于 OS 级断网验收。
 
+### 托盘常驻（v1.2.0 开发中，Windows）
+
+打包版双击、`--desktop`、`--tray` 或 `--autostart` 启动后隐藏控制台窗口，在系统托盘常驻：
+
+- 右键托盘图标：**打开工作台**（每次重新签发 5 分钟有效的一次性链接并打开默认浏览器；双击托盘图标同效）、查看状态（模型或仅查看历史）、切换**开机自启**（仅打包版，写当前用户 `HKCU\...\Run`，默认关闭）、退出。
+- 再次双击 `BackdropCraft.exe`：发现已在运行的托盘实例后请它打开工作台并自行退出，不再提示"已有服务运行"。
+- 关闭浏览器不影响服务；退出用托盘菜单"退出 BackdropCraft"。
+- `--no-tray` 关掉托盘按控制台模式运行（Ctrl+C 退出）；`--tray` 让源码方式 `python -m backdropcraft` 也显示托盘；非 Windows 自动退回控制台模式。
+- 运行日志：`<数据目录>\logs\backdropcraft.log`（超过 2 MiB 轮转为 `.log.1`）。
+
 ### 命令行部署顺序（给 agent 与自动化）
 
 从仓库链接到能提交任务，按下面顺序执行（Windows PowerShell，仓库根目录）。除第 4 步必须由人确认外，其余都可以无人值守完成。
@@ -164,10 +174,10 @@ py -3.14 -m venv .venv
 
 给 agent 的硬约束：
 
-- **模型权重不会自动安装**：`start_local.bat` 不带 `--install-model` 时只报告缺失，桌面选择页只列本机已通过 SHA-256 校验的权重，任何启动都不会下载。`--acknowledge-experimental`（或安装提示里输入 `y`）代表用户确认「实验性 ONNX 权重、仅本地实验、非商业」；agent 必须先让用户确认，不能替用户点头。
+- **模型权重不会自动安装**：`start_local.bat` 不带 `--install-model` 时只报告缺失，桌面选择页只列本机已通过 SHA-256 校验的权重，任何启动都不会下载。`--acknowledge-experimental`（或安装提示里输入 `y`）代表用户确认「实验性 ONNX 权重的质量与来源限制」；agent 必须先让用户确认，不能替用户点头。
 - 权重缺失时 `GET /api/v1/capabilities` 的 `blocking_reasons` 含 `MODEL_NOT_READY` 与 `WORKER_NOT_READY`：工作台能看历史，提交任务会被拒。这是预期状态，不是脚本坏了。
 - 下载走 `api.github.com` 的发布资产接口（未登录 60 次/小时/IP）。如果网络只放行 `github.com`，`models install` 会报 `MODEL_DOWNLOAD_FAILED`，只能由用户手工把 `u2netp.onnx` / `u2net.onnx` 放进 `%LOCALAPPDATA%\BackdropCraft\models\`，程序按 SHA-256 认文件，不认来源。
-- 许可为 PolyForm Noncommercial 1.0.0，仅限非商业使用；把链接转给他人同样受此约束。桌面端与 `--desktop` 使用一次性启动链接里的会话；直接打开根地址拿不到 API 会话。
+- 自有代码许可为 Apache-2.0（可商用，分发时需保留 LICENSE 与版权声明）；模型权重与第三方代码适用各自许可。桌面端与 `--desktop` 使用一次性启动链接里的会话；直接打开根地址拿不到 API 会话。
 - 干净机器上的首次安装（无 Python、无 Node、无 `.venv`、非中文代码页、代理受限网络）尚未实机验收；只有 Windows x64 有打包产物，Mac 未构建。
 
 ### 构建并启动三页工作台
@@ -287,20 +297,14 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 
 ## 代码与模型许可
 
-本项目原创代码和文档采用 [PolyForm Noncommercial License 1.0.0](LICENSE)，属于**源码公开、仅限非商业使用**的项目，不是 OSI 定义的开源许可。
+本项目原创代码和文档自 v1.2.0 起采用 [Apache License 2.0](LICENSE)：可用于商业与非商业用途、修改与分发，需保留许可证与版权声明并附带其中的专利授权条款（具体以 [LICENSE](LICENSE) 原文为准）。v1.0.0–v1.1.0 已发布的副本仍按当时的 PolyForm Noncommercial 1.0.0 分发，旧版本用户继续受原许可约束。
 
-- 允许符合许可证条款的非商业学习、研究、使用、修改与分发。
-- 本许可证不授予商业使用权。商业用途需事先取得相关权利人的单独书面授权；当前不提供自动购买授权的入口。
-- 为经营性店铺处理商品图、用于商业生产或提供商业图片处理服务，不能仅因软件免费或没有直接收取处理费用就视为非商业使用。
-- 分发时必须附带许可证全文或其官方地址，并保留许可证要求传递的通知。
-- 以上为说明摘要，不修改许可证；具体权利、非商业组织条款、条件及例外以 [LICENSE](LICENSE) 原文为准。
-
-第三方代码、模型权重和用户素材分别适用各自的许可。本项目的非商业限制不改变第三方内容的原始许可，也不限制他人直接按原许可使用第三方内容；它们是否可以随本项目分发仍须独立核验。
+第三方代码、模型权重和用户素材分别适用各自的许可。本项目的 Apache-2.0 许可不改变第三方内容的原始许可，也不代表已替第三方清理权利；它们是否可以随本项目分发或商用仍须独立核验。
 
 - rembg 的 MIT 许可不替代模型权重许可。
-- U2Netp 仅作为显式选择的本地实验模型；BiRefNet / lite 尚未接入。没有默认生产模型，也未完成真实商品图质量评估。
+- U2Net/U2Netp 仅作为显式选择的模型（权重许可证证据记录为 U-2-Net Apache-2.0）；BiRefNet / lite 尚未接入。没有默认生产模型，也未完成真实商品图质量评估。
 - 不默认引入需要额外商业授权的 BRIA 权重，也不在缺失模型时自动回退到它。
-- 本仓库不分发模型权重，不作第三方权利无风险保证；推理依赖安装与实验权重下载不会改变本项目的非商业限制。
+- 本仓库不分发模型权重；推理依赖安装与权重下载不改变第三方许可，也不改变下表的转换链与训练数据边界。
 
 实验权重固定信息（2026-12-08）：
 
@@ -316,7 +320,7 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 | 许可证据 | [U-2-Net 作者确认代码与已发布模型采用同一许可](https://github.com/xuebinqin/U-2-Net/issues/208#issuecomment-847883906)，[固定版本 Apache-2.0 原文](https://github.com/xuebinqin/U-2-Net/blob/ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29/LICENSE) | 同左（同一作者、同一仓库发布的权重） |
 | 未解决边界 | 原始 checkpoint → 转换工具/版本 → 当前 ONNX 的完整可复现链仍不充分；训练数据权利也不能由代码许可推导 | 同左 |
 
-这些证据支持实验选型，不等于已证明转换资产全部权利或适合商业分发。安装命令需要明确确认实验性质；生产默认模型及权重打包仍须另行审查。
+这些证据支持实验选型，不等于已证明转换资产全部权利；商用前建议独立核验转换链与训练数据权利。安装命令需要明确确认模型的质量与来源限制；生产默认模型及权重打包仍须另行审查。
 
 ## 本地文件约定
 

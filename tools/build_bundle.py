@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WEIGHT_SUFFIXES = (".onnx", ".onnx.data", ".pth", ".pt", ".ckpt", ".safetensors")
 NOTICE = """BackdropCraft v{version} - 本机实验预览包 / Native experimental preview
 非签名安装器。仅在构建清单指定的本机平台构建，不代表跨平台或干净机验收。
-项目代码采用 PolyForm Noncommercial 1.0.0，参见 LICENSE。
-未打包实验权重；ONNX 转换链尚未充分核验，不能视为商用或再分发权利确认。
+项目代码采用 Apache-2.0 许可（可商用），参见 LICENSE；第三方代码与模型权重适用各自许可。
+未打包实验权重；ONNX 权重按 U-2-Net Apache-2.0 记录，转换链溯源与训练数据边界见 README 权重表。
 普通启动绝不自动下载模型；可无模型查看历史。
 双击 BackdropCraft 启动原生提示页；首次选择并确认实验模型后记住在本机数据目录，
 以后双击直接启用；--choose-on-startup 重新询问，--forget-startup-choice 清除记忆。
@@ -31,7 +31,8 @@ NOTICE = """BackdropCraft v{version} - 本机实验预览包 / Native experiment
 实验启用：BackdropCraft --model u2net|u2netp --model-dir <本机目录> --acknowledge-experimental
 默认模型目录为 <用户数据目录>/models，需自行放入已核验的 u2net.onnx / u2netp.onnx。
 必须保留完整 onedir 目录，不能单独复制可执行文件。
-关闭浏览器不会停止服务，在控制台按 Ctrl+C 停止；不要分享一次性启动链接。
+关闭浏览器不会停止服务；双击默认常驻系统托盘，右键托盘图标可打开工作台、切换开机自启或退出；
+--no-tray 按控制台模式运行并在控制台按 Ctrl+C 停止；不要分享一次性启动链接。
 用户数据默认存于 Windows LOCALAPPDATA/BackdropCraft 或 macOS
 ~/Library/Application Support/BackdropCraft，程序升级只替换程序目录，不删除数据。
 运行时离线不等于依赖安装已离线。构建脚本仅使用已安装依赖和现有 frontend/dist。
