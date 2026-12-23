@@ -4,13 +4,15 @@
 
 ## v1.1.0（开发中）
 
-给源码使用者补一个双击就能跑起来的入口，不动推理链路。
+给源码使用者补上双击即可启动的入口和显式安装实验权重的入口，并修掉「删除成品后无法重跑」与「成品名叠加 `.png`」两个卡点；推理链路本身没有改动。
 
 ### 新增
 
 - `start_local.bat`：源码版一键启动。按 3.14 → 3.13 → 3.12 探测解释器（`py` 启动器优先，退回 `python`），缺 `.venv` 就创建，按 `requirements-inference.lock` 装依赖、补构建后端 `setuptools>=77`、以 `--no-deps --no-build-isolation -e .` 安装本体，缺 `frontend\dist\index.html` 时才跑 `npm ci && npm run build`，最后执行 `python -m backdropcraft --desktop`。`--check` 只诊断不启动，其余参数原样转发。
 - 依赖是否重装由 `.venv\.startup-stamp` 记录的「锁定清单 SHA-256 + Python 版本」决定，清单没变就跳过安装；重跑已就绪的环境不会碰网络。
 - README 增补「一键启动」小节与目录树条目，快速开始指向该脚本；脚本不下载权重、不改系统代理与全局配置。
+- `start_local.bat --install-model u2netp`（或 `u2net`）：显式安装一个实验权重。脚本先打印来源（`api.github.com` 的 rembg 发布资产）、目标路径与实验/非商业限制，输入 `y` 才调用 `backdropcraft.models install --acknowledge-experimental`，按固定 SHA-256 校验后写入 `%LOCALAPPDATA%\BackdropCraft\models`，随后直接以该模型启动；输入其他内容、模型名不对或加了多余参数都不会下载。
+- README 新增「命令行部署顺序（给 agent 与自动化）」：从 clone 到能提交任务的 6 步顺序、前提清单（Python 3.12–3.14、Node 22、可访问 PyPI/npm/`api.github.com`）、以及给 agent 的硬约束——权重不会自动安装、`--acknowledge-experimental` 与安装提示的 `y` 必须由用户本人确认、缺权重时 `capabilities` 的 `blocking_reasons` 表现、只放行 `github.com` 时的手工兜底。
 
 ### 修复
 
@@ -24,6 +26,7 @@
 - 释放的是名字，不是历史：旧任务的回执、提交证据和媒体记录原样保留，因此把成品名让给新任务之后，再回去重试那个旧任务会因目标已存在返回 `OUTPUT_RECONCILIATION_REQUIRED`，这是有意选择——宁可拦住，也不覆盖别人写下的文件。
 - 本机那两行卡住的预留是在改代码之前用同一套判据手工删除的，删前有一致性备份 `backdropcraft.pre-reservation-fix-20261222-203845.sqlite3`（integrity check 通过），仓库里不包含该备份。
 - 批处理正文只能是英文 ASCII：cmd.exe 按字节跟踪脚本位置，控制台代码页为 936 时含中文的行会被从中间截断成“命令未识别”，中文提示改由程序输出。
+- `--install-model` 在本机实测了：拒绝分支（输入 `n` 或空输入不下载任何东西）、非法模型名、多余参数、目标目录无法创建；`y` 分支单独执行过 `models install` 从 `api.github.com` 下载 u2netp（4,574,861 字节、固定 SHA-256 校验通过）。本机两份权重已就位，没有在干净机器上完整走一遍「y → 下载 → 自动启动」。
 - 只在本机（Python 3.14.6、已有 `.venv`、Node 22、两份权重就位）验证过 `--check` 与真实启动：依赖跳过安装、权重被发现、服务起来后 `/api/v1/health` 返回 `{"status":"ok","api_version":"v1"}`、`/` 返回前端页面、一次性链接自动在浏览器打开。
 - 干净机器（无 `.venv`、无 Node、无 Python、非中文代码页、代理受限网络）未验收；首次联网安装路径靠 `pip` 自身行为，脚本没有离线兜底。
 - CI 不跑这个脚本，它属于开发便利入口，不进入发布包，也不改变「发布以本机按开发规范第 9 节构建的包为准」。
