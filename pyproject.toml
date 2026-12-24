@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "backdropcraft"
-version = "1.2.0.dev5"
+version = "1.2.0"
 description = "Local-first product image background removal and compositing"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
