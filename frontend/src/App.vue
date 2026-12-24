@@ -38,7 +38,14 @@ async function confirmRecovery() {
     <aside class="sidebar">
       <RouterLink to="/workbench" class="brand" :aria-label="tr('BackdropCraft 工作台')"><img src="/assets/brand.svg" width="28" height="28" alt="" /><span>BackdropCraft</span></RouterLink>
       <nav :aria-label="tr('主要导航')"><RouterLink to="/dashboard"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3h7v9H3zM14 3h7v5h-7zM3 16h7v5H3zM14 12h7v9h-7z"/></svg>{{ tr('仪表盘') }}</RouterLink><RouterLink to="/workbench"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 15l5-5 5 5 3-3 3 3M15 8h1"/></svg>{{ tr('工作台') }}</RouterLink><RouterLink to="/jobs" :class="{ 'router-link-active': route.path.startsWith('/jobs') }"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>{{ tr('任务进度') }}</RouterLink></nav>
-      <div class="sidebar-footer"><span>{{ tr('本地处理') }}</span><details><summary>{{ tr('GPLv3 许可') }}</summary><p>{{ tr('本项目自有代码与文档采用 GNU GPL 第 3 版，允许商用，不提供担保。分发程序或其修改版时须遵守 GPL 并提供对应源代码。详见随附 LICENSE。第三方组件、模型和素材适用各自许可。') }}</p></details></div>
+      <div class="sidebar-footer">
+        <a class="star-link" href="https://github.com/pengd215/BackdropCraft" target="_blank" rel="noopener noreferrer"
+           :title="t('喜欢这个工具？欢迎给作者点个 Star', 'Enjoy BackdropCraft? Give it a star on GitHub')">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9Z"/></svg>
+          GitHub Star
+        </a>
+        <span>{{ tr('本地处理') }}</span><details><summary>{{ tr('GPLv3 许可') }}</summary><p>{{ tr('本项目自有代码与文档采用 GNU GPL 第 3 版，允许商用，不提供担保。分发程序或其修改版时须遵守 GPL 并提供对应源代码。详见随附 LICENSE。第三方组件、模型和素材适用各自许可。') }}</p></details>
+      </div>
     </aside>
     <div class="workspace">
       <header class="topbar"><h1>{{ tr(String(route.meta.title || '工作台')) }}</h1><ModelPicker v-if="entered && capabilities?.model_setup" v-show="connection.authorized" /><SystemSettings v-if="entered" v-show="connection.authorized" /><span :class="['connection', { warning: !runtimeReady || connection.offline }]">{{ connection.initializing ? tr('正在连接本机服务') : !connection.authorized ? tr('需要本机启动凭据') : connection.offline ? tr('连接中断 · 状态未更新') : tr('本机服务已连接') }}</span></header>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -19,6 +20,12 @@ sealed class WorkbenchWindow : Form
     bool stopping;
     bool english;
     bool offline;
+
+    const string VersionLabel = @"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:[.-]?(?:dev|a|b|alpha|beta|rc)\.?[0-9]{1,6})?";
+    static readonly Regex ProjectLink = new Regex(
+        @"\Ahttps://github\.com/pengd215/BackdropCraft(?:/?|/releases(?:/tag/v?" + VersionLabel +
+        @"|/download/v?" + VersionLabel + "/BackdropCraft-Setup-" + VersionLabel +
+        @"-x64(?:-Full)?\.exe(?:\.sha256)?)?)\z");
 
     [STAThread]
     static int Main()
@@ -78,7 +85,18 @@ sealed class WorkbenchWindow : Form
                 e.Cancel = !Uri.TryCreate(e.Uri, UriKind.Absolute, out next) ||
                     next.GetLeftPart(UriPartial.Authority) != start.GetLeftPart(UriPartial.Authority);
             };
-            core.NewWindowRequested += (s, e) => { e.Handled = true; };
+            core.NewWindowRequested += (s, e) => {
+                e.Handled = true;
+                if (!e.IsUserInitiated || !ProjectLink.IsMatch(e.Uri)) return;
+                try {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) {
+                        UseShellExecute = true
+                    });
+                } catch (System.ComponentModel.Win32Exception) {
+                    MessageBox.Show(this, english ? "Please check the default browser." :
+                        "无法打开链接，请检查系统默认浏览器。", Text);
+                }
+            };
             core.PermissionRequested += (s, e) => { e.State = CoreWebView2PermissionState.Deny; };
             core.WebMessageReceived += (s, e) => {
                 Uri source;

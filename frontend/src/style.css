@@ -66,6 +66,9 @@ progress::-moz-progress-bar { background: var(--blue); }
 .sidebar-footer { margin-top: auto; color: var(--muted); font-size: 12px; padding-top: 32px; }
 .sidebar-footer > span { display: block; margin-bottom: 6px; }
 .sidebar-footer details p { font-size: 12px; }
+.star-link { display: inline-flex; align-items: center; gap: 5px; color: inherit; padding: 6px 0; margin-bottom: 5px; }
+.star-link:hover, .star-link:focus-visible { color: var(--blue); text-decoration: none; }
+.star-link:hover svg { fill: #e3eaff; }
 .workspace { min-width: 0; }
 .topbar { min-height: 64px; border-bottom: 1px solid var(--line); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: rgba(255,255,255,.7); }
 .connection { font-size: 12px; color: var(--success); display: inline-flex; align-items: center; gap: 8px; }
@@ -275,7 +278,8 @@ button.copy-path.copied, button.copy-path.copied:hover { color: var(--success); 
   .sidebar nav { display: flex; gap: 4px; }
   .sidebar nav a { justify-content: center; flex: 1; text-align: center; padding: 8px 4px; border-left: none; border-bottom: 2px solid transparent; }
   .sidebar nav a.router-link-active { border-bottom-color: var(--blue); }
-  .sidebar-footer { display: none; }
+  .sidebar-footer { position: absolute; top: 8px; right: 12px; padding: 0; }
+  .sidebar-footer > :not(.star-link) { display: none; }
   .topbar { padding: 12px; align-items: flex-start; min-height: 56px; flex-wrap: wrap; gap: 4px 12px; }
   .connection { padding-top: 7px; }
   main { padding: 12px; }

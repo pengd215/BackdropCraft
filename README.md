@@ -20,6 +20,14 @@ Local-first product image processing — AI background removal, batch compositin
 
 升级时先退出 BackdropCraft，再双击新版安装包。向导安装在当前用户的 `%LOCALAPPDATA%\Programs\BackdropCraft\Desktop`。卸载请在 Windows 设置的“应用”中搜索“BackdropCraft”。卸载保留原图、成图、模型、设置及任务记录。此前手动解压或脚本安装的旧版目录也会保留。
 
+### 检查更新（从 1.2.0.dev5 开始）
+
+打开「系统设置 → 软件更新 → 检查更新」。可查看更新说明、选择比当前版本更高的稳定版或体验版。首次使用此功能需先取得带该入口的版本。开发分支提交不会触发更新提醒。
+
+默认手动检查。勾选启动时自动检查后，每 24 小时最多自动查询一次。检查只访问本项目的 GitHub 公开发布信息，版本记录和偏好保存在本机。新稳定版有安装包和校验文件时，系统设置旁会出现小蓝点。可跳过当前推荐，也可随时恢复提醒。
+
+点击「下载安装包」会打开系统浏览器。等所有任务完成，退出 BackdropCraft，核对 SHA256 后双击安装。程序不会代替你运行安装包。若网络受限，应用会提示信息不完整，仍可继续出图。
+
 ### 备用 ZIP 安装方式
 
 1. 在 Windows 10/11 x64 上，下载附件 `BackdropCraft-Desktop-Setup-<版本号>.zip`，将外层 ZIP 全部解压到本机普通目录。请保留里面的 ZIP 文件原样。

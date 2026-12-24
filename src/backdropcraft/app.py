@@ -26,6 +26,7 @@ from .plan_models import GlobalMaterials, PlanRequest, ScanRequest
 from .preparation import PreparationService
 from .security import COOKIE_NAME, Sessions
 from .storage import Store, read_import
+from .updates import TAG, Updates
 from .worker import InstanceLock, WorkerRuntime
 
 logger = logging.getLogger(__name__)
@@ -165,6 +166,11 @@ class Exchange(StrictModel):
     bootstrap_token: Annotated[str, Field(min_length=1, max_length=256)]
 
 
+class UpdatePreferences(StrictModel):
+    automatic: bool
+    skipped: Annotated[str, Field(pattern=TAG)] | None
+
+
 class Preferences(StrictModel):
     language: Literal["zh-CN", "en"]
     single_priority: bool
@@ -249,6 +255,7 @@ def create_app(settings: Settings) -> FastAPI:
             lease = await run_in_threadpool(InstanceLock, settings.data_dir)
             stack.push_async_callback(run_in_threadpool, lease.close)
             app.state.store = await run_in_threadpool(Store, settings)
+            app.state.updates = Updates(app.state.store)
             app.state.runtime = await run_in_threadpool(WorkerRuntime, app.state.store)
             stack.push_async_callback(run_in_threadpool, app.state.runtime.close)
             app.state.jobs = app.state.runtime.jobs
@@ -355,6 +362,25 @@ def create_app(settings: Settings) -> FastAPI:
 
     def operation_scope(request: Request) -> str:
         return f"{request.method}:{request.url.path}:{request.state.idempotency_key}"
+
+    @app.get(f"{API}/updates")
+    def updates():
+        return app.state.updates.snapshot()
+
+    @app.get(f"{API}/updates/check")
+    def check_updates(automatic: bool = False):
+        return app.state.updates.check(automatic)
+
+    @app.post(f"{API}/updates/preferences")
+    def save_update_preferences(payload: UpdatePreferences, request: Request):
+        status, data, replayed = app.state.updates.save(
+            payload.model_dump(), operation_scope(request)
+        )
+        return JSONResponse(
+            data,
+            status_code=status,
+            headers={"Idempotency-Replayed": "true"} if replayed else {},
+        )
 
     @app.get(f"{API}/preferences")
     def get_preferences():

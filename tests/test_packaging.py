@@ -349,6 +349,11 @@ def test_real_native_bundle_history_lock_resources_and_spawn(tmp_path):
                 headers={"Origin": origin},
             )
             assert reused.status_code == 401
+            updates = client.get("/api/v1/updates").json()
+            assert updates["current"] == manifest["app_version"]
+            assert not updates["preferences"]["automatic"]
+            assert updates["checked_at"] is None
+            assert client.get("/api/v1/updates/check?automatic=true").json() == updates
             runtime = client.get("/api/v1/capabilities").json()["runtime"]
             if model_dir:
                 # A frozen spawn child can take minutes on slow or AV-scanned disks

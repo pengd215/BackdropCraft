@@ -4,8 +4,10 @@ import { asError, connection, request, unresolvedWrites, useCommand } from '../a
 import { preferences, t, type Preferences } from '../i18n'
 import type { ApiErrorBody } from '../types'
 import ErrorNotice from './ErrorNotice.vue'
+import SoftwareUpdates from './SoftwareUpdates.vue'
 
 const dialog = ref<HTMLDialogElement>()
+const available = ref(false)
 const draft = ref<Preferences>({ ...preferences.value })
 const command = useCommand()
 const loading = ref(false)
@@ -66,6 +68,7 @@ async function save() {
       </svg>
       {{ t('系统设置', 'Settings') }}
       <span v-if="command.retryable.value || failure" class="warning">!</span>
+      <span v-else-if="available" class="update-dot" role="img" :aria-label="t('有新版本', 'Update available')"></span>
     </button>
     <dialog ref="dialog" aria-labelledby="preferences-title" @cancel.prevent="close">
       <div>
@@ -85,6 +88,7 @@ async function save() {
         <p id="priority-note" class="muted">{{ draft.single_priority
           ? t('批量处理时，当前图片完成后先处理单图，再自动继续批量。', 'After the current image finishes, process queued single images, then resume the batch.')
           : t('按提交顺序处理，单图会等当前批量任务结束。', 'Process jobs in submission order. Single images wait for the current batch to finish.') }}</p>
+        <SoftwareUpdates @available="available = $event" />
         <ErrorNotice :error="failure" />
         <button type="button" v-if="failure" @click="load">{{ t('重新读取设置', 'Reload settings') }}</button>
         <div v-if="command.error.value">
@@ -103,6 +107,7 @@ async function save() {
 .settings-button { gap: 6px; border-color: var(--line); font-size: 13px; white-space: nowrap; }
 .settings-button svg { color: var(--blue); }
 .warning { color: var(--danger); }
+.update-dot { width: 7px; height: 7px; background: var(--blue); border-radius: 50%; }
 dialog { width: min(94vw, 430px); padding: 24px; margin: auto; border: none; border-radius: 16px; color: var(--ink); }
 dialog::backdrop { background: #14204466; backdrop-filter: blur(3px); }
 .dismiss { font-size: 22px; }
