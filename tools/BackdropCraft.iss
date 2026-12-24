@@ -47,9 +47,9 @@ Name: en; MessagesFile: "compiler:Default.isl"
 [Messages]
 zh.WelcomeLabel1=安装 BackdropCraft
 #ifdef ModelSource
-zh.WelcomeLabel2=此安装包包含快速和高清两种抠图模型，无需另外下载模型。%n%n已有同名模型不会被覆盖。首次打开时请选择模式，阅读实验模型说明后启用。%n%n若缺少 WebView2，安装运行时仍需联网。安装前请退出正在运行的 BackdropCraft。%n%n开发预览版 {#ProductVersion}  ·  GPLv3
+zh.WelcomeLabel2=此安装包包含快速和高清两种抠图模型，无需另外下载模型。%n%n已有同名模型不会被覆盖。首次打开时请选择模式，阅读实验模型说明后启用。%n%n若缺少 WebView2，安装运行时仍需联网。安装前请退出正在运行的 BackdropCraft。%n%n版本 {#ProductVersion}  ·  GPLv3
 #else
-zh.WelcomeLabel2=在这台电脑上为商品图换背景、加水印，或按产品文件夹批量出图。%n%n只为当前用户安装，已有设置、模型和任务记录会保留。请先退出正在运行的 BackdropCraft。%n%n安装后首次使用时，请联网选择并下载抠图模型。%n%n开发预览版 {#ProductVersion}  ·  GPLv3
+zh.WelcomeLabel2=在这台电脑上为商品图换背景、加水印，或按产品文件夹批量出图。%n%n只为当前用户安装，已有设置、模型和任务记录会保留。请先退出正在运行的 BackdropCraft。%n%n安装后首次使用时，请联网选择并下载抠图模型。%n%n版本 {#ProductVersion}  ·  GPLv3
 #endif
 zh.FinishedHeadingLabel=BackdropCraft 已安装
 #ifdef ModelSource
@@ -59,9 +59,9 @@ zh.FinishedLabel=从桌面或开始菜单打开 BackdropCraft。%n%n首次试用
 #endif
 zh.ConfirmUninstall=确定要卸载 BackdropCraft 吗？%n%n将保留原图、成图、已下载的模型、设置和任务记录。
 #ifdef ModelSource
-en.WelcomeLabel2=Includes Fast and HD models. Existing model files will be kept.%n%nSelect a model and review the experimental model notice on first use. WebView2 may require an internet connection.%n%nPlease exit BackdropCraft before continuing.%n%nPreview {#ProductVersion}  ·  GPLv3
+en.WelcomeLabel2=Includes Fast and HD models. Existing model files will be kept.%n%nSelect a model and review the experimental model notice on first use. WebView2 may require an internet connection.%n%nPlease exit BackdropCraft before continuing.%n%nVersion {#ProductVersion}  ·  GPLv3
 #else
-en.WelcomeLabel2=Replace backgrounds, add watermarks and process product folders on this PC.%n%nSetup installs for your account and keeps existing models, settings and jobs. Exit BackdropCraft before continuing.%n%nSelect a model for download on first launch.%n%nPreview {#ProductVersion}  ·  GPLv3
+en.WelcomeLabel2=Replace backgrounds, add watermarks and process product folders on this PC.%n%nSetup installs for your account and keeps existing models, settings and jobs. Exit BackdropCraft before continuing.%n%nSelect a model for download on first launch.%n%nVersion {#ProductVersion}  ·  GPLv3
 #endif
 #ifdef ModelSource
 en.FinishedLabel=Open BackdropCraft from the desktop or Start menu. Choose the Fast or HD model and confirm the notice to enable it. Uninstalling keeps your models, history and settings.

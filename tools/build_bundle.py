@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WEIGHT_SUFFIXES = (".onnx", ".onnx.data", ".pth", ".pt", ".ckpt", ".safetensors")
-NOTICE = """BackdropCraft v{version} - 本机实验预览包 / Native experimental preview
+NOTICE = """BackdropCraft v{version} - 桌面应用 / Desktop application
 非签名安装器。仅在构建清单指定的本机平台构建，不代表跨平台或干净机验收。
 项目自有代码和文档采用 GNU GPL 第 3 版（GPL-3.0-only），允许商用，不提供担保。详见 LICENSE。
 分发时请保留许可声明并按 GPL 提供对应源代码。获取项目源码请查看与本安装包同一下载位置的

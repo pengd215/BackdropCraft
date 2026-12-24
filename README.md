@@ -1,26 +1,26 @@
 # BackdropCraft
 
-**已发布 v1.1.0 · 开发中 v1.2.0** ｜ 让产品图换背景，简单、有序、不上云。
+**[下载 BackdropCraft v1.2.0 · Windows 10/11 x64](https://github.com/pengd215/BackdropCraft/releases/download/v1.2.0/BackdropCraft-Setup-1.2.0-x64.exe)** ｜ 让产品图换背景，简单、有序、不上云。
 
 本地运行的商品图批量处理工具：AI 抠图、背景替换、Logo、图片水印与画布比例调整，全部在你自己的电脑上完成，图片不上传云端，不登录、不联网也能用。
 
 Local-first product image processing — AI background removal, batch compositing, logos and watermarks, running entirely on your own machine.
 
-> **许可说明**　本开发版的项目自有代码和文档采用 [GNU GPL 第 3 版](LICENSE)（`GPL-3.0-only`）。允许商业使用。分发受许可覆盖的程序时须遵守 GPL，分发二进制时须按许可提供对应源码。旧版本及第三方内容的许可见[代码与模型许可](#代码与模型许可)。
+> **许可说明**　本版本的项目自有代码和文档采用 [GNU GPL 第 3 版](LICENSE)（`GPL-3.0-only`）。允许商业使用。分发受许可覆盖的程序时须遵守 GPL，分发二进制时须按许可提供对应源码。旧版本及第三方内容的许可见[代码与模型许可](#代码与模型许可)。
 
 ## 普通用户安装桌面版
 
-以下步骤适用于包含独立窗口版附件的 [GitHub Releases](https://github.com/pengd215/BackdropCraft/releases)。v1.1.0 使用旧版启动流程。
+在 [1.2.0 发布页](https://github.com/pengd215/BackdropCraft/releases/tag/v1.2.0) 可获取安装向导、校验文件、备用 ZIP 和对应源码。
 
-**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-<版本号>-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。预览版尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
+**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-1.2.0-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。本版安装包尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
 
-**含模型测试包** `BackdropCraft-Setup-<版本号>-x64-Full.exe` 随附快速和高清两套已锁定的 ONNX 文件，首次使用在“模型设置”确认后即可本地启用。已有同名文件会被保留，遇到损坏时可指定其他已校验模型目录。安装目录中的 MODEL-NOTICE.json 和 U2NET-LICENSE.txt 说明模型来源及许可。安装 WebView2 仍可能需要联网。
+**安装包约 52 MB**，不包含模型。首次体验建议先选快速模式（约 4.4 MB）。只想查看界面时，可以选择「仅查看历史」。
 
-**轻量包** 不含模型。安装器会检查 .NET Framework 4.6.2 和 WebView2。若缺少 WebView2，确认后由微软引导程序联网安装。若系统缺少 .NET Framework，请先通过 Windows 更新补齐。首次打开 BackdropCraft 时，选择快速或高清模式，确认模型说明后下载。已下载模型也可从本地目录加载。
+安装器会检查 .NET Framework 4.6.2 和 WebView2。若缺少 WebView2，确认后由微软引导程序联网安装。若系统缺少 .NET Framework，请先通过 Windows 更新补齐。首次打开 BackdropCraft 时，选择快速或高清模式，确认模型说明后下载。已下载模型也可从本地目录加载。
 
 升级时先退出 BackdropCraft，再双击新版安装包。向导安装在当前用户的 `%LOCALAPPDATA%\Programs\BackdropCraft\Desktop`。卸载请在 Windows 设置的“应用”中搜索“BackdropCraft”。卸载保留原图、成图、模型、设置及任务记录。此前手动解压或脚本安装的旧版目录也会保留。
 
-### 检查更新（从 1.2.0.dev5 开始）
+### 检查更新
 
 打开「系统设置 → 软件更新 → 检查更新」。可查看更新说明、选择比当前版本更高的稳定版或体验版。首次使用此功能需先取得带该入口的版本。开发分支提交不会触发更新提醒。
 
@@ -68,9 +68,9 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 快速开始（Windows 双击即用）
 
-**v1.2.0 开发版**可直接在工作台安装或切换模型。当前 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 上的 v1.1.0 仍使用旧版启动弹窗，需要先自行准备权重，退出时在控制台按 `Ctrl+C`。
+**v1.2.0** 可直接在工作台安装或切换模型。安装完成后双击桌面「BackdropCraft」即可打开独立窗口。
 
-1. 源码用户双击 `start_local.bat`。使用 Windows 开发预览包时，解压整个 `BackdropCraft` 文件夹，再双击里面的 `BackdropCraft.exe`。
+1. 源码用户双击 `start_local.bat`。使用 Windows 便携 ZIP 时，解压整个 `BackdropCraft` 文件夹，再双击里面的 `BackdropCraft.exe`。
 2. 首次进入工作台，选择「高清模式」或「快速模式」。有可用的本机模型时优先显示已校验的选项，同一模型只列一次。已下载的文件也可在「本机模型目录」中选择文件夹或粘贴完整路径。
 3. 勾选实验模型说明后，点击「启用模型」。缺少所选模型时按钮显示「下载并启用」。只有点击后才会联网下载所选权重，放入 `%LOCALAPPDATA%\BackdropCraft\models`。校验失败不会覆盖已有文件。下载时可取消，关闭设置窗口则继续在后台处理。
 4. 在工作台选择原图。单图默认保存至系统桌面，可点「选择目录」指定其他路径，再点「恢复桌面」切回。自选路径在当前工作台会话内有效。批量独立输出模式需指定输出目录，右侧设置背景、Logo、水印与比例。点「常用方案」可保存并复用这四项，图片和目录保持当前选择。
@@ -91,6 +91,8 @@ Local-first product image processing — AI background removal, batch compositin
 拿的是源码而不是 Release 压缩包（`git clone` 或下载 zip 后解压）时，双击仓库根目录的 `start_local.bat` 走同一条启动流程，前提是本机已有 Python 3.12–3.14（首次构建前端还需 Node 22）；想省掉手动找权重的步骤，可在终端运行 `start_local.bat --install-model u2netp`，它先问 `y/N` 再下载并校验。细节见[一键启动](#一键启动start_localbat)与[命令行部署顺序](#命令行部署顺序给-agent-与自动化)。
 
 ## 界面导览
+
+![1.2.0 工作台与侧栏 GitHub Star 入口](images/workbench_120.png)
 
 | 页面 | 截图 |
 | --- | --- |
@@ -117,7 +119,7 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 当前状态
 
-**1.1.0（2026-12-23）是当前准出版本：源码可双击 `start_local.bat` 一键启动，新增 `--install-model` 显式安装实验权重（先问 `y/N` 再下载校验），修复删除成品后无法重跑（历史预留按证据释放，预检可见）与成品名叠加 `.png`；并纳入 v1.0.2 的 CI、PR 模板与设备号溢出修复（v1.0.2 未单独打 tag）。1.0.1 是文档与流程修订版，1.0.0 是第一个准出版本。仍未完成的是签名安装器、干净机与旧电脑验收、断电恢复验收，以及真实浏览器上的点击/拖拽/下载视觉验收。**
+**v1.2.0（2026-12-24）** 提供 Windows x64 独立工作台、按产品目录批量处理、单图优先、双语设置和 GitHub 更新检查。升级前先等待任务结束并退出旧版。安装程序尚未签名，模型需用户自行确认启用。
 
 - 已实现：回环服务、一次性会话、Host/Origin/CSRF 检查、能力查询、单图/素材接收、素材路径导入、受控缩略图及 SQLite 持久幂等记录。
 - 已实现 scan/plan API：有界后台准备、持久扫描清单、目录逐项继承、素材排除、内容指纹/画布/输出冲突预检、生效规则和问题分页查询；不创建输出目录或成品。
@@ -128,11 +130,11 @@ Local-first product image processing — AI background removal, batch compositin
 - 两个已核验实验权重（u2net、u2netp）本机安装后即可被自动发现，首次确认实验限制后记住选择；程序包与仓库都不含权重。源码启动可用 `start_local.bat --install-model u2netp` 显式安装（先问 `y/N`）。
 - 删除成品后同名可以重跑：历史任务的成品预留只有在「已登记回执 + 任务已终态 + 卷可见且名字确实不在原位」时才随下次提交释放，预检以警告 `OUTPUT_RESERVATION_STALE` 提前呈现、活占用仍阻断；运行中任务、缺回执和掉线卷保持占用。成品名只替换最后一层 `.png`（`主图.PNG` → `主图.png`），历史 `.png.png` 任务保留原名仍可重试。
 - 产品模式支持手动确认跳过。独立目录按原冲突规则处理。物理断电、OS 级断网、普通用户安装和多平台验收未完成。
-- 当前开发版自有代码和文档采用 GPL-3.0-only。较早发布的副本按随附许可使用。
+- 本版本自有代码和文档采用 GPL-3.0-only。较早发布的副本按随附许可使用。
 
 ## 后续版本计划
 
-1.2.0 起按[开发规范](开发规范.md)的分支规则推进，当前候选内容：
+后续按[开发规范](开发规范.md)的分支规则推进，当前候选内容：
 
 - 增量跳过（只处理新增或变化的图片）。
 - 更多画布比例与排版参数确认。
@@ -324,7 +326,7 @@ python tools/build_installer.py --bundle bundles/desktop
 .\.venv\Scripts\python.exe tools\zip_bundle.py --bundle .\bundles\preview-001
 ```
 
-- `tools/zip_bundle.py` 把整个 `dist/BackdropCraft` 打成 `BackdropCraft-<版本号>-windows-x64.zip`，就是 Release 上要传的那个文件；它只读构建产物，遇到权重后缀直接拒绝打包。
+- 发布 Windows 桌面版时，为上述构建命令指定 `--target windows-x64 --webview2-sdk <已核验的 SDK 路径>`。运行 `tools/zip_bundle.py --bundle <构建目录> --desktop` 生成一键安装 ZIP、校验文件、备用安装包与源码，再用 `tools/build_installer.py --bundle <构建目录>` 构建轻量安装向导及其校验文件。
 - 输出目录必须新建或为空；重复构建换一个目录，不覆盖旧包或用户数据。清单记录源码、前端、依赖和文件摘要，并附项目许可及收集到的第三方许可文本。
 - 必须保留完整 `BackdropCraft` 目录，不能只复制 exe。双击后若本机已有记住的选择，直接以该模型进入工作台；无有效记忆时在工作台选择模式。「仅查看历史」也会被记住，之后可从工作台重新设置，或用 `--choose-on-startup` 可重新询问、`--forget-startup-choice` 清除记忆。实验确认被拒绝时不写入记忆。
 - 默认查找顺序是 `--model-dir`、`<数据目录>\models`、开发仓库 `models/`。轻量版不含模型，任何启动都不会自动下载。
@@ -365,11 +367,11 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 1.0.0 的回归数量、真实模型耗时测量与打包验收按阶段记录在
 [docs/1.0.0/验证记录.md](docs/1.0.0/验证记录.md)；1.0.1 的产物核对、流程可用性实测与文档一致性核对记录在
 [docs/1.0.1/验证记录.md](docs/1.0.1/验证记录.md)；1.1.0 的版本同步、产物核对、全量回归与未通过项说明记录在
-[docs/1.1.0/验证记录.md](docs/1.1.0/验证记录.md)。README 只保留下面这条摘要，数字以这三份文件为准。
+[docs/1.1.0/验证记录.md](docs/1.1.0/验证记录.md)。
 
-**1.1.0：后端全量（真实权重 + 原生包环境变量）1185 项通过、1 项失败、11 项因 Windows 符号链接权限跳过、1 条上游警告（用时 757.12 秒）；失败项为 50 张真实 CPU 批处理在 180 秒预算内未跑完，单独重跑 110.06 秒通过，整轮全绿本轮未达成；两个原生打包 exe 用例单独运行通过（133.82 / 149.47 秒）。前端 26 项测试、类型检查与生产构建通过；真实 u2net 与 u2netp 权重在断网条件下完成合成商品图闭环；未签名原生预览包以不带参数双击启动完成推理。**
+**[1.2.0 验证记录](docs/1.2.0/验证记录.md)** 记录 Windows x64 构建、测试和已知限制。
 
-发布包（onedir 的 `BackdropCraft/` 目录）为 1734 个文件、353,965,044 字节，对应 Release zip 为 143,659,650 字节；构建清单里 `app_version: 1.1.0`、`packages.backdropcraft: 1.1.0`、`weights_included: false`，zip 内不含任何权重。`bundles/` 与 `runtime/` 不进入仓库，任何人可按[原生实验预览包](#原生实验预览包不是正式安装器)一节复现。
+Windows 桌面程序目录共 1,399 个文件，136,712,352 字节。安装向导共 52,086,287 字节。均不含模型。
 
 还没做完的事、需要人工授权的事，逐条登记在 [docs/卡点与修复.md](docs/卡点与修复.md)，包含证据与修复方式；这一份是演进中的清单，不随版本冻结。
 
@@ -398,7 +400,7 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 
 Copyright © 2026 BackdropCraft contributors.
 
-本开发版自有代码与文档采用 [GNU General Public License version 3 only](LICENSE)（`GPL-3.0-only`），不提供担保。允许将软件用于商业工作、修改和收费分发。仅在内部使用的修改通常无需对外提供。分发受 GPL 覆盖的程序或其修改版时，须保留适用的版权、许可与免责信息，标明修改及日期，并按 GPL 对受覆盖的整合作品授权。提供二进制下载时，应在同一下载位置向接收者免费提供对应源码，包括构建和安装所需的脚本。详见 GPL 第 0、1、2、4、5、6 条。
+本版本自有代码与文档采用 [GNU General Public License version 3 only](LICENSE)（`GPL-3.0-only`），不提供担保。允许将软件用于商业工作、修改和收费分发。仅在内部使用的修改通常无需对外提供。分发受 GPL 覆盖的程序或其修改版时，须保留适用的版权、许可与免责信息，标明修改及日期，并按 GPL 对受覆盖的整合作品授权。提供二进制下载时，应在同一下载位置向接收者免费提供对应源码，包括构建和安装所需的脚本。详见 GPL 第 0、1、2、4、5、6 条。
 
 软件许可本身不会要求用户公开自己的产品照片或普通成图。仅通过网络提供服务且没有向他人交付程序副本时，GPLv3 通常不要求公开服务端修改。通过接口组合的独立程序是否受覆盖，需结合具体实现判断。
 

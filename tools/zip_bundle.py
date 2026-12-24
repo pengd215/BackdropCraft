@@ -35,7 +35,7 @@ def desktop_assets(app: Path, target: Path, digest: str) -> None:
         "if errorlevel 1 pause\n"
     )
     help_text = (
-        "BackdropCraft Windows 10/11 x64 开发预览版\r\n"
+        f"BackdropCraft {version} Windows 10/11 x64\r\n"
         "请将外层 ZIP 全部解压，双击「Install-BackdropCraft.cmd」。保留里面的 ZIP 原样即可。\r\n"
         "请在桌面双击「BackdropCraft」。首次使用需自行确认模型下载。\r\n"
         "若提示缺少 WebView2，请按微软官方说明安装 Evergreen 运行时后再试。\r\n"
