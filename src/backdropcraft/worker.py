@@ -9,6 +9,7 @@ import threading
 import time
 from contextlib import ExitStack
 from copy import deepcopy
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
@@ -160,6 +161,8 @@ def execute_item(jobs, session, claimed, selected, attempt_id):
             "height": product.height,
             "thumbnail_media_id": _blob(jobs, item_id, product, "input_thumbnail", 256),
         }
+        if request["source"]["kind"] == "single":
+            input_info["preview_media_id"] = _blob(jobs, item_id, product, "input_preview", 1280)
         assets = {item["asset_id"]: item for item in snapshot["assets"]}
         images = {}
         for role, value in frozen["effective"].items():
@@ -233,13 +236,40 @@ def execute_item(jobs, session, claimed, selected, attempt_id):
             jobs.record_intent(item_id, intent)
 
         require_parent()
-        write_png_no_replace(
-            result,
-            target,
-            operation_id=uuid4().hex,
-            record_intent=record_intent,
-            record_committed=committed,
-        )
+        product_mode = request.get("product_mode")
+        options = {}
+        if product_mode:
+            from .products import folder_for, prepare_folder
+
+            try:
+                prepare_folder(folder_for(request["output_root"], frozen))
+            except OSError as exc:
+                from .outputs import _io_code
+
+                if _io_code(exc) == "DISK_FULL":
+                    raise AppError("DISK_FULL", "磁盘空间不足。") from exc
+                raise AppError(
+                    "PRODUCT_DIRECTORY_UNAVAILABLE", "成图目录不可写，请检查权限。"
+                ) from exc
+            if frozen.get("previous"):
+                if context.get("existing_action") != "replace" or frozen["existing"] != "verified":
+                    raise AppError("OUTPUT_CONFLICT", "未授权覆盖成图。")
+                options["replace_verified"] = frozen["previous"]
+        try:
+            write_png_no_replace(
+                result,
+                target,
+                operation_id=uuid4().hex,
+                record_intent=record_intent,
+                record_committed=committed,
+                **options,
+            )
+        except AppError as error:
+            if product_mode and error.code == "OUTPUT_UNWRITABLE":
+                raise AppError(
+                    "PRODUCT_DIRECTORY_UNAVAILABLE", "无法写入此产品的成图目录，请检查权限。"
+                ) from error
+            raise
 
 
 def run_claimed(jobs, session, claimed, stop):
@@ -266,7 +296,7 @@ def run_claimed(jobs, session, claimed, stop):
             return
         attempt_id = jobs.start_item(claimed["job_id"], selected["item_id"])
         if attempt_id is None:
-            jobs.finish_run(claimed["job_id"])
+            # Cancellation or a yield to a single image was committed by start_item.
             return
         try:
             execute_item(jobs, session, claimed, selected, attempt_id)
@@ -310,7 +340,7 @@ def worker_main(settings, stop, wake, sender):
         require_parent()
         store = Store(settings)
         session = CutoutSession(settings.model_dir, settings.model_selection)
-        _, ort, _ = _dependencies()
+        _, ort = _dependencies()
         if "CPUExecutionProvider" not in ort.get_available_providers():
             raise AppError("MODEL_RUNTIME_MISMATCH", "CPU 推理执行器不可用。", 503)
         sender.send({"ready": True})
@@ -356,7 +386,25 @@ class WorkerRuntime:
             self.jobs.recover()
         finally:
             lease.close()
-        settings = store.settings
+        self._changing = threading.RLock()
+        self._start_model()
+
+    def change_model(self, selection: str | None, directory: Path | None):
+        with self._changing:
+            self.close()
+            self.process = self._thread = self._model_check = None
+            self._closing = False
+            self.store.settings = replace(
+                self.store.settings,
+                model_selection=selection,
+                model_dir=directory,
+                acknowledge_experimental=selection is not None,
+            )
+            self._status = capabilities(self.store.settings)["runtime"]
+            self._start_model()
+
+    def _start_model(self):
+        settings = self.store.settings
         if settings.model_selection is None:
             return
         self._status["pipeline_version"] = PIPELINE_VERSION
@@ -382,8 +430,15 @@ class WorkerRuntime:
             args=(settings, self.stop, self.wake, sender),
             name="backdropcraft-inference",
         )
-        self.process.start()
-        sender.close()
+        try:
+            self.process.start()
+        except (OSError, RuntimeError) as error:
+            receiver.close()
+            self.process = None
+            self._status["blocking_reasons"] = ["WORKER_UNAVAILABLE"]
+            raise AppError("WORKER_UNAVAILABLE", "处理服务无法启动，请重试。", 503) from error
+        finally:
+            sender.close()
         self._thread = threading.Thread(
             target=self._watch, args=(receiver,), daemon=True, name="worker-monitor"
         )
@@ -413,6 +468,10 @@ class WorkerRuntime:
             receiver.close()
 
     def snapshot(self):
+        with self._changing:
+            return self._snapshot()
+
+    def _snapshot(self):
         with self._lock:
             result = deepcopy(self._status)
         if self.process is not None and not self.process.is_alive():

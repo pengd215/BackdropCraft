@@ -1,4 +1,5 @@
-import { createApp } from 'vue'
+import { language, tr } from './i18n'
+import { createApp, watchEffect } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import Workbench from './views/Workbench.vue'
@@ -23,7 +24,13 @@ const router = createRouter({
   ],
   scrollBehavior: () => ({ top: 0 }),
 })
-router.afterEach(to => { document.title = `${String(to.meta.title || '工作台')} · 幕匠` })
+watchEffect(() => {
+  document.documentElement.lang = language.value
+  // The native exit dialog follows the selected locale independently of the product name.
+  const host = window as Window & { chrome?: { webview?: { postMessage: (message: string) => void } } }
+  host.chrome?.webview?.postMessage('locale:' + language.value)
+  document.title = tr(String(router.currentRoute.value.meta.title || '工作台')) + ' · BackdropCraft'
+})
 window.addEventListener('beforeunload', event => {
   if (unresolvedWrites.size) { event.preventDefault(); event.returnValue = '' }
 })

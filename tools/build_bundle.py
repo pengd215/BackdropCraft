@@ -22,14 +22,17 @@ ROOT = Path(__file__).resolve().parents[1]
 WEIGHT_SUFFIXES = (".onnx", ".onnx.data", ".pth", ".pt", ".ckpt", ".safetensors")
 NOTICE = """BackdropCraft v{version} - 本机实验预览包 / Native experimental preview
 非签名安装器。仅在构建清单指定的本机平台构建，不代表跨平台或干净机验收。
-项目代码采用 Apache-2.0 许可（可商用），参见 LICENSE；第三方代码与模型权重适用各自许可。
+项目自有代码和文档采用 GNU GPL 第 3 版（GPL-3.0-only），允许商用，不提供担保。详见 LICENSE。
+分发时请保留许可声明并按 GPL 提供对应源代码。获取项目源码请查看与本安装包同一下载位置的
+BackdropCraft-{version}-source.zip。项目发布页 https://github.com/pengd215/BackdropCraft/releases
+第三方代码与模型权重适用各自许可。
 未打包实验权重；ONNX 权重按 U-2-Net Apache-2.0 记录，转换链溯源与训练数据边界见 README 权重表。
 普通启动绝不自动下载模型；可无模型查看历史。
-双击 BackdropCraft 启动原生提示页；首次选择并确认实验模型后记住在本机数据目录，
+双击 BackdropCraft 打开工作台的模型设置；首次选择并确认实验模型后记住在本机数据目录，
 以后双击直接启用；--choose-on-startup 重新询问，--forget-startup-choice 清除记忆。
 命令行：BackdropCraft --open-browser
 实验启用：BackdropCraft --model u2net|u2netp --model-dir <本机目录> --acknowledge-experimental
-默认模型目录为 <用户数据目录>/models，需自行放入已核验的 u2net.onnx / u2netp.onnx。
+默认模型目录为 <用户数据目录>/models，可在工作台确认下载或选择已有的 u2net.onnx / u2netp.onnx。
 必须保留完整 onedir 目录，不能单独复制可执行文件。
 关闭浏览器不会停止服务；双击默认常驻系统托盘，右键托盘图标可打开工作台、切换开机自启或退出；
 --no-tray 按控制台模式运行并在控制台按 Ctrl+C 停止；不要分享一次性启动链接。
@@ -169,6 +172,10 @@ def collect_licenses(destination: Path, frontend: Path) -> dict:
     collected = set()
     for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
         name = dist.metadata["Name"]
+        if name.lower() == "backdropcraft":
+            # The editable installation can predate a license/version change.
+            # LICENSE and the build manifest describe the project itself.
+            continue
         safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
         target = destination / "python" / f"{safe_name}-{dist.version}"
         # A stale local egg-info and the real dist-info describe the same version;
@@ -263,13 +270,31 @@ def prepare_inputs(output: Path, root: Path = ROOT) -> tuple[Path, dict]:
     return inputs, before
 
 
-def build(output: Path, target: str, packages: dict) -> Path:
+def build(output: Path, target: str, packages: dict, sdk: Path | None = None) -> Path:
     inputs, frontend_files = prepare_inputs(output)
+    if sdk:
+        if target != "windows-x64":
+            raise ValueError("WebView2 requires a native Windows x64 build")
+        subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-File",
+                str(ROOT / "tools" / "build_window.ps1"),
+                "-Sdk",
+                str(sdk.absolute()),
+                "-Output",
+                str(inputs / "desktop"),
+            ],
+            check=True,
+        )
     licenses = collect_licenses(inputs / "THIRD-PARTY-LICENSES", ROOT / "frontend")
     spec = ROOT / "tools" / "backdropcraft.spec"
     manifest = {
         "kind": "unsigned-native-experimental-preview",
         "app_version": project_version(),
+        "project_license": "GPL-3.0-only",
+        "desktop_host": inventory(inputs / "desktop") if sdk else None,
         "target": target,
         "python": sys.version,
         "platform": platform.platform(),
@@ -307,6 +332,8 @@ def build(output: Path, target: str, packages: dict) -> Path:
         check=True,
     )
     bundle = output / "dist" / "BackdropCraft"
+    if sdk:
+        shutil.copytree(inputs / "desktop", bundle / "_internal" / "desktop")
     forbidden = [p for p in bundle.rglob("*") if p.name.lower().endswith(WEIGHT_SUFFIXES)]
     if forbidden:
         raise ValueError(f"Unexpected weight in artifact; do not distribute: {forbidden[0]}")
@@ -326,6 +353,9 @@ def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path, help="New or empty build directory")
     parser.add_argument("--target", choices=["windows-x64", "macos-x64", "macos-arm64"])
+    parser.add_argument(
+        "--webview2-sdk", type=Path, help="Pinned NuGet archive for Windows desktop builds"
+    )
     parser.add_argument("--check", action="store_true", help="Validate only; create nothing")
     args = parser.parse_args(argv)
     try:
@@ -339,7 +369,7 @@ def main(argv=None) -> None:
         if args.check:
             print(f"Ready for {target}: {output}")
         else:
-            build(output, target, packages)
+            build(output, target, packages, args.webview2_sdk)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Build refused/failed: {error}\n")
 

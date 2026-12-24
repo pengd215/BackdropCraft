@@ -83,12 +83,18 @@ def test_real_writer_job_media_stats_and_history(api, tmp_path):
     assert result["status"] == "completed", result
     assert result["snapshot"] == accepted["snapshot"]
     assert result["snapshot"]["ratio"] == "4:3"
-    assert "snapshot" not in client.get("/api/v1/jobs").json()["items"][0]
+    summary = client.get("/api/v1/jobs").json()["items"][0]
+    assert "snapshot" not in summary
     assert result["progress"]["fraction"] == 1
     item = client.get(f"/api/v1/jobs/{result['job_id']}/items").json()["items"][0]
     assert item["status"] == "succeeded"
     assert item["attempt_count"] == 1
     assert (item["output"]["width"], item["output"]["height"]) == (12, 9)
+    assert summary["display_name"] == item["relative_path"]
+    assert summary["thumbnail_media_id"] == item["output"]["thumbnail_media_id"]
+    original_url = f"/api/v1/media/{item['input']['preview_media_id']}"
+    assert client.get(original_url).status_code == 200
+    assert client.get(original_url + "?download=true").status_code == 422
     for kind in ["thumbnail_media_id", "preview_media_id", "content_media_id"]:
         url = f"/api/v1/media/{item['output'][kind]}"
         response = client.get(url)

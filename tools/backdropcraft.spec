@@ -13,9 +13,8 @@ datas = [
     (str(inputs / "THIRD-PARTY-LICENSES"), "THIRD-PARTY-LICENSES"),
     (str(inputs / "src" / "backdropcraft" / "assets"), "backdropcraft/assets"),
 ]
-# rembg verifies its installed version at runtime. Include transitive metadata for
-# libraries which use importlib.metadata, without copying any model directory.
-datas += copy_metadata("rembg", recursive=True)
+# Keep the pinned reference version without importing the optional matting stack.
+datas += copy_metadata("rembg")
 binaries = collect_dynamic_libs("onnxruntime")
 a = Analysis(
     [str(inputs / "src" / "backdropcraft" / "__main__.py")],
@@ -27,11 +26,11 @@ a = Analysis(
         "backdropcraft.instance", "backdropcraft.logs",
         "tkinter", "tkinter.filedialog", "tkinter.messagebox",
         "uvicorn.loops.asyncio", "uvicorn.protocols.http.h11_impl", "uvicorn.lifespan.on",
-        "onnxruntime", "rembg.sessions.base",
+        "onnxruntime",
     ],
     hookspath=[],
-    runtime_hooks=[],
-    excludes=["pytest", "IPython", "matplotlib", "torch", "tensorflow", "onnx"],
+    runtime_hooks=[str(Path(SPECPATH) / "windowed_streams.py")] if os.name == "nt" else [],
+    excludes=["pytest", "IPython", "matplotlib", "torch", "tensorflow", "onnx", "rembg"],
     noarchive=False,
 )
 # Some dependency hooks collect example models. Those are not runtime dependencies
@@ -42,7 +41,7 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [], exclude_binaries=True, name="BackdropCraft",
     debug=False, bootloader_ignore_signals=False, strip=False, upx=False,
-    console=True, hide_console="hide-early", disable_windowed_traceback=False, target_arch=None,
+    console=(os.name != "nt"), disable_windowed_traceback=False, target_arch=None,
     icon=str(inputs / "src" / "backdropcraft" / "assets" / "backdropcraft.ico"),
     codesign_identity=None, entitlements_file=None,
 )

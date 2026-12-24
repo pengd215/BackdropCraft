@@ -128,10 +128,25 @@ jobs:
         run: npm run build
 
       - name: 构建未签名 onedir 预览包
-        run: python tools/build_bundle.py --output bundles/ci --target windows-x64
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg -OutFile sdk.zip
+          python tools/build_bundle.py --output bundles/ci --target windows-x64 --webview2-sdk sdk.zip
 
       - name: 打包成 Release zip
-        run: python tools/zip_bundle.py --bundle bundles/ci
+        run: python tools/zip_bundle.py --bundle bundles/ci --desktop
+
+      - name: 构建 Windows 安装向导
+        run: python tools/build_installer.py --bundle bundles/ci
+
+      - name: 在临时目录验证安装包与快捷方式
+        shell: powershell
+        run: |
+          $archive = (Resolve-Path bundles/ci/BackdropCraft-windows-x64.zip).Path
+          $checksum = (Get-Content -LiteralPath "$archive.sha256" -Raw).Trim()
+          $links = (New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\BackdropLinks").FullName
+          $result = & .\Install-BackdropCraft.ps1 -ArchivePath $archive -Sha256 $checksum -InstallRoot "$env:RUNNER_TEMP\BackdropApp" -ShortcutDirectory $links -NoLaunch
+          if (!(Test-Path -LiteralPath $result.Shortcut) -or !(Test-Path -LiteralPath $result.Executable)) { throw "Installation failed" }
 
       - name: 复核清单确实不含权重
         shell: bash
@@ -148,12 +163,27 @@ jobs:
               sys.exit("BUILD-MANIFEST.json 未声明 weights_included=false")
           if not version:
               sys.exit("BUILD-MANIFEST.json 缺少 app_version")
+          if manifest.get("project_license") != "GPL-3.0-only":
+              sys.exit("项目许可不匹配")
+          import zipfile
+          with zipfile.ZipFile(f"bundles/ci/BackdropCraft-{version}-source.zip") as src:
+              for name in ("LICENSE", "tools/WorkbenchWindow.cs", "tools/BackdropCraft.iss", "tools/build_installer.py", "tools/build_bundle.py", "frontend/src/App.vue", "src/backdropcraft/app.py"):
+                  assert src.read("BackdropCraft/" + name) == pathlib.Path(name).read_bytes()
+          with zipfile.ZipFile(f"bundles/ci/BackdropCraft-Desktop-Setup-{version}.zip") as kit:
+              assert "Install-BackdropCraft.cmd" in kit.namelist()
+              assert kit.testzip() is None
           PY
 
       - name: 上传 zip（仅供复核，不等同 GitHub Release）
         uses: actions/upload-artifact@v4
         with:
           name: BackdropCraft-windows-x64-zip
-          path: bundles/ci/BackdropCraft-*-windows-x64.zip
+          path: |
+            bundles/ci/BackdropCraft-Setup-*-x64.exe
+            bundles/ci/BackdropCraft-Setup-*-x64.exe.sha256
+            bundles/ci/BackdropCraft-windows-x64.zip
+            bundles/ci/BackdropCraft-windows-x64.zip.sha256
+            bundles/ci/BackdropCraft-Desktop-Setup-*.zip
+            bundles/ci/BackdropCraft-*-source.zip
           if-no-files-found: error
           retention-days: 14

@@ -565,6 +565,7 @@ def test_cross_connection_submit_and_claim_are_serialized(service, store, plans)
 
 
 def test_fifo_attempts_progress_partial_failure_and_media(service, store, plans, folder):
+    service.save_preferences({"language": "zh-CN", "single_priority": False}, "fifo")
     first = submit(service, plans(root=folder))
     second = submit(service, plans())
     assert second["current_run"]["queue_sequence"] > first["current_run"]["queue_sequence"]
@@ -663,6 +664,7 @@ def test_terminal_aggregation_and_no_invented_attempts(service, store, plans, fo
 
 
 def test_recover_preserves_receipts_intents_fifo_and_confirm_replay(service, store, plans, folder):
+    service.save_preferences({"language": "zh-CN", "single_priority": False}, "fifo")
     first = submit(service, plans(root=folder))
     second = submit(service, plans())
     claim = service.claim_run()
@@ -827,7 +829,6 @@ def test_signed_keyset_pages_filters_directories_and_resource_binding(
     service, store, plans, folder
 ):
     job = submit(service, plans(root=folder))
-    other = submit(service, plans())
     job_id = job["job_id"]
     page = service.list_items(job_id, limit=1)
     assert page["total"] == 3 and page["next_cursor"]
@@ -835,6 +836,7 @@ def test_signed_keyset_pages_filters_directories_and_resource_binding(
     claim = service.claim_run()
     service.running(job_id)
     succeed(service, claim)
+    other = submit(service, plans())
     next_page = JobService(Store(store.settings)).list_items(job_id, cursor=cursor, limit=2)
     assert [item["sequence"] for item in next_page["items"]] == [2, 3]
     assert next_page["revision"] > page["revision"] and next_page["next_cursor"] is None

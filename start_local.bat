@@ -9,7 +9,7 @@ rem                 4) start the loopback-only server and open the one-time link
 rem
 rem  What it never does on its own: download model weights, touch system proxy
 rem  settings, write outside this folder and %LOCALAPPDATA%\BackdropCraft.
-rem  Weights are fetched only when you run "--install-model <name>" and type y.
+rem  Install weights explicitly in the workbench or with --install-model.
 rem
 rem  Keep this file ASCII-only: cmd.exe tracks its position in a .bat by bytes,
 rem  so non-ASCII text under a non-UTF-8 console codepage cuts lines in half.
@@ -50,9 +50,9 @@ if "%MODE%"=="help" goto :usage
 
 echo ==========================================================
 echo   BackdropCraft local start
-echo   Project code: Apache-2.0 (commercial use permitted).
+echo   Project code: GPL-3.0-only (commercial use permitted, no warranty).
 echo   Loopback 127.0.0.1 only. Weights are never bundled.
-echo   Weights download only with --install-model after you type y.
+echo   Confirm downloads in Model Settings or with --install-model.
 echo ==========================================================
 
 call :pick_python || goto :fail
@@ -125,7 +125,7 @@ echo   Download: rembg release asset via https://api.github.com
 echo   Target  : %WDIR%\%WNAME%
 echo   The file is checked against a pinned SHA-256 before it is kept.
 echo   Experimental U2Net weight; quality and provenance limits: see README.
-echo   Project code is Apache-2.0; weight licence evidence is in README.
+echo   Project code is GPL-3.0-only; weight licence evidence is in README.
 set "ANS="
 set /p "ANS=Type y and press Enter to download and confirm the notice: "
 if /i not "%ANS%"=="y" (
@@ -259,7 +259,7 @@ if "%FOUND%"=="0" (
     echo   Option B: put u2net.onnx or u2netp.onnx in:
     echo     %LOCALAPPDATA%\BackdropCraft\models
     echo   Without a weight the workbench still opens, but no job can run.
-    echo   Weights elsewhere? Pass --model-dir, or browse to them in the picker.
+    echo   Weights elsewhere? Pass --model-dir, or browse in Model Settings.
 )
 exit /b 0
 

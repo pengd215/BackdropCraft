@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>软件更新演示 · BackdropCraft</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;color:#142743;background:#f3f6fb}
+header,.row,.actions,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:white;padding:14px 4%;border-bottom:1px solid #dde6f5}
+header strong{font-size:17px}
+main{width:min(620px,94%);margin:clamp(16px,5vh,52px) auto}
+section{background:white;border-radius:18px;border:1px solid #dce5f2;box-shadow:0 12px 34px #2340770b;padding:clamp(16px,4vw,30px)}
+h1,h2,p{margin:0} h1{font-size:21px}h2{font-size:17px}
+.space{flex:1}.muted,small,footer{color:#586b87;font-size:13px}
+button,select{font:inherit;cursor:pointer;border:1px solid #cad7e9;color:#214276;background:white;padding:7px 13px;border-radius:8px;transition:background .16s,transform .16s}
+button:hover{background:#edf3ff}button:active{transform:scale(.98)}button:focus-visible,select:focus-visible{outline:3px solid #95b5fe}
+button.primary{color:white;background:#3156d3;border-color:#3156d3}button.primary:hover{background:#2346bf}
+button:disabled{opacity:.45;cursor:default}
+.tag{background:#e8efff;color:#244ccc;border-radius:7px;font-size:12px;padding:3px 8px;font-weight:600}
+.tabs{margin:22px 0 8px;background:#eff3f9;border-radius:10px;padding:4px;gap:4px}
+.tabs button{flex:1;background:transparent;color:#43546e;border:0;padding:7px}
+.tabs button[aria-pressed=true]{background:white;color:#254fd1;box-shadow:0 2px 4px #23407717;font-weight:600}
+article{margin:18px 0;border-block:1px solid #e0e7f0;padding:18px 0}
+ul{padding-left:20px;margin:12px 0 0}li+li{margin-top:6px}li::marker{color:#3156d3}
+.notice{border-radius:10px;background:#f1f6ff;padding:12px 14px;margin:12px 0;color:#244573}
+.warn{background:#fff6e7;color:#864915}
+.actions{margin-top:18px;justify-content:flex-end}
+.plain{border:none;background:none;color:#2852c8;padding:6px 2px}
+footer{margin-top:16px}footer button{font-size:13px}
+select{max-width:100%}
+progress{width:100%;accent-color:#3156d3}
+@media(max-width:450px){header{gap:6px}header strong{font-size:15px}.actions button.primary{flex:1}section{border-radius:12px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+dialog{width:min(400px,94%);border:1px solid #dce5f2;border-radius:16px;padding:24px;color:#142743}dialog::backdrop{background:#11254455}hr{border:0;border-top:1px solid #e0e7f0;margin:20px 0}</style>
+</head>
+<body>
+<header><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><g stroke="#3156D3" stroke-width="1.6"><rect x="3" y="3" width="22" height="22" rx="5"/><path d="M8 20V8h12M8 17l5-5 7 8M18 6v6m-3-3h6"/></g></svg><strong>BackdropCraft</strong><span class="tag">交互演示</span><span class="space"></span><button id="settings">系统设置</button></header>
+<dialog id="prefs"><div class="row"><h2>系统设置</h2><span class="space"></span><button id="back">关闭</button></div><hr><div class="row"><strong>软件更新</strong><span class="space"></span><button id="enter" class="primary">查看版本</button></div></dialog><main>
+<section>
+<div class="row"><div><h1>软件更新</h1><p class="muted" id="current"></p></div><span class="space"></span><button id="check">检查更新</button></div>
+<div class="tabs" aria-label="浏览版本"><button id="stable">稳定版</button><button id="preview">体验版</button></div>
+<p class="muted" id="tip"></p>
+<article id="details"></article>
+<div id="state" role="status" aria-live="polite"></div>
+<div class="actions" id="buttons"></div>
+</section>
+<footer><div class="row"><span>模拟场景</span><select aria-label="模拟场景" id="scene"><option value="busy">批量任务运行中</option><option value="idle">没有任务</option><option value="offline">网络不可用</option><option value="bad">下载校验失败</option></select><span class="space"></span><button class="plain" id="reset">重置演示</button></div>
+<p>版本、大小及更新说明均为示例。此演示不会联网、安装软件或更改本机设置。</p></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const releases=[
+ {v:'1.2.0',title:'批量出图更省心',size:119,notes:['自动编号可按产品文件夹排序，保留原图名称。','处理单张急单后自动继续批量任务。','修复部分中文目录下的结果定位问题。']},
+ {v:'1.2.1',title:'查看进度更直观',size:120,notes:['按日期查找历史任务。','修复部分高分屏上的按钮遮挡。']},
+ {v:'1.3.0b1',title:'提前体验批量预检',size:121,notes:['开始处理前检查缺少图片的产品目录。','修复进度列表偶尔跳动的问题。']},
+ {v:'1.3.0b2',title:'提前体验失败重试',size:122,notes:['一次重试多个失败产品。','预检会标出可能重名的输出文件。']}
+]
+let current=0, selected=1, stage='ready',timer,progress=0
+function button(label,fn,cls=''){
+ const b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=fn;el('buttons').append(b)
+}
+function change(next){clearInterval(timer);stage=next;render()}
+function choose(index){selected=index;change('ready')}
+function check(){
+ change('checking')
+ timer=setTimeout(()=>change(el('scene').value==='offline'?'offline':'ready'),500)
+}
+function render(){
+ const preview=selected>=2,r=releases[selected],scene=el('scene').value
+ const lock=['checking','loading','installing','queued'].includes(stage)
+ el('current').textContent='当前版本  '+releases[current].v+'  ·  Windows x64'
+ el('preview').setAttribute('aria-pressed',String(preview))
+ el('stable').setAttribute('aria-pressed',String(!preview))
+ for(const id of ['stable','preview','check']) el(id).disabled=lock
+ el('tip').textContent=preview?'体验版仍在验证，建议先用少量副本试用。切换仅用于浏览。':'日常出图推荐使用稳定版。可跨过中间版本，直接安装最新版。'
+ const choices=releases.map((x,i)=>({x,i})).filter(({i})=>(i>=2)===preview&&i>current).reverse()
+ const menu=choices.length>1?'<select aria-label="选择更新版本" id="version" '+(lock?'disabled':'')+'>'+choices.map(({x,i},j)=>'<option value="'+i+'" '+(selected===i?'selected':'')+'>'+x.v+(j===0?' · 最新':'')+'</option>').join('')+'</select>':''
+ const available=selected>current
+ el('details').innerHTML=available?'<div class="row"><h2>'+r.title+'</h2><span class="space"></span>'+menu+'</div><p class="muted">'+r.v+' · '+r.size+' MB · 需要重启应用</p><ul>'+r.notes.map(n=>'<li>'+n+'</li>').join('')+'</ul>':'<h2>当前没有更高的'+(preview?'体验版':'稳定版')+'</h2><p class="muted">你可以继续使用当前版本。</p>'
+ if(el('version')) el('version').onchange=e=>choose(+e.target.value)
+ el('buttons').replaceChildren()
+ const note=(msg,warn=false)=>el('state').innerHTML='<div class="notice '+(warn?'warn':'')+'">'+msg+'</div>'
+ const later=()=>change('later')
+ const action=(title,fn)=>button(title,fn,'primary')
+ if(stage==='checking'){note('正在检查可用版本…');return}
+ if(stage==='offline'){note('暂时无法联网。显示上次的版本记录，本地出图不受影响。',true);action('重新检查',check);return}
+ if(stage==='done'){note('已重新打开 BackdropCraft '+r.v+'。原有模型、设置和历史记录已保留。');action('查看其他版本',()=>choose(current<2?1:3));return}
+ if(!available){el('state').replaceChildren();return}
+ if(stage==='later'){note('本次暂不更新。可随时回到系统设置继续。');action('继续查看',()=>change('ready'));return}
+ if(stage==='skip'){note('已跳过 '+r.v+'，下个版本仍会提醒。');action('撤销跳过',()=>change('ready'));return}
+ if(stage==='loading'){
+   note('正在下载 '+r.v+'，仍可继续处理图片。<progress max="100" value="0" aria-label="下载进度"></progress>')
+   button('取消下载',()=>change('ready'));return
+ }
+ if(stage==='bad'){note('文件校验失败，已停止安装。当前版本可继续使用。',true);button('暂不更新',later);action('重新下载',download);return}
+ if(stage==='queued'){note('已下载，等待批量任务结束。完成后会提醒你保存编辑，确认后才重启。');button('取消等待',later);action('模拟任务完成',()=>{el('scene').value='idle';change('downloaded')});return}
+ if(stage==='downloaded'){
+   if(scene==='busy'){note('批量任务正在运行。已下载并校验通过，可等处理完成后再安装。');button('稍后处理',later);action('任务完成后提醒我',()=>change('queued'))}
+   else{note('已校验通过。请先保存未提交的编辑，安装时将退出并重新打开应用。');button('稍后安装',later);action('确认重启并安装',()=>{change('installing');timer=setTimeout(()=>{current=selected;change('done')},800)})}
+   return
+ }
+ if(stage==='installing'){note('正在模拟安装与重启…');return}
+ note(scene==='busy'?'正在处理第 136 / 400 张图片。可以先下载，任务结束后再安装。':'仅在你确认后下载和安装，原图和成图将保留。')
+ button('跳过此版本',()=>change('skip'),'plain');button('稍后提醒',later);action('下载 '+r.v,download)
+}
+function download(){
+ if(el('scene').value==='offline'){change('offline');return}
+ progress=0;change('loading')
+ timer=setInterval(()=>{progress+=10;el('state').querySelector('progress').value=progress;if(progress>=100)change(el('scene').value==='bad'?'bad':'downloaded')},110)
+}
+el('stable').onclick=()=>choose(1);el('preview').onclick=()=>choose(3)
+el('check').onclick=check;el('settings').onclick=()=>el('prefs').showModal();el('back').onclick=()=>el('prefs').close();el('enter').onclick=()=>{el('prefs').close();el('check').focus()}
+el('scene').onchange=()=>change(el('scene').value==='offline'?'offline':'ready')
+el('reset').onclick=()=>{current=0;el('scene').value='busy';choose(1)}
+render()
+</script>
+</body></html>

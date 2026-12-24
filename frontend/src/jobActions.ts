@@ -1,3 +1,4 @@
+import { t, tr } from './i18n.ts'
 import { computed, ref, shallowReactive, shallowRef } from 'vue'
 import { id, unresolvedWrites, useCommand } from './api.ts'
 import type { Capabilities, Job, JobItem } from './types.ts'
@@ -45,8 +46,16 @@ export function prepareJobConfirmation(job: Job, caps: Features, kind: JobAction
     : `仅下列明确选中的 ${items.length} 张失败图片，包括切换筛选前已选中的图片；不增加其他失败项。`
   const consequence = kind === 'cancel'
     ? `${run?.status === 'queued' ? '排队中的本轮将立即取消。' : '当前图片完成后停止后续图片，不强行中断当前图片；实际取消数量以停止后的状态为准。'}保留原图、素材、已保存成品与历史。已取消图片不能通过“恢复未完成项”继续；如需处理，请新建任务并重新检查输出冲突。`
-    : '在原任务中新建一轮，排到当前队尾；保留原始清单、模型与规则快照、已保存成品和历史。仅处理上述范围，不选择成功、跳过或已取消项。输入与输出冲突仍须服务校验；全任务进度可能回退，本轮进度单独显示。' + (kind === 'unfinished' ? '这不是“继续等待队列”：后者只放行已排队任务，不恢复本任务。' : '')
-  return Object.freeze({ jobId: job.job_id, kind, title, path: `/jobs/${id(job.job_id)}/${kind === 'cancel' ? 'cancel' : 'retry'}`, body: Object.freeze({ expected_revision: job.revision, ...(selection ? { selection } : {}) }), scope, consequence, items: kind === 'items' ? items : Object.freeze([]) })
+    : '在原任务中新建一轮，按当前优先级排队；保留原始清单、模型与规则快照、已保存成品和历史。仅处理上述范围，不选择成功、跳过或已取消项。输入与输出冲突仍须服务校验；全任务进度可能回退，本轮进度单独显示。' + (kind === 'unfinished' ? '这不是“继续等待队列”：后者只放行已排队任务，不恢复本任务。' : '')
+  const scopeEn = kind === 'cancel'
+    ? 'Cancel only the remaining images in this run ' + (run?.run_id || '') + '. ' + (run ? run.settled_count + ' of ' + run.target_count + ' finished. ' + remaining + ' remaining.' : '')
+    : kind === 'failed' ? 'Retry all ' + job.retryable_failed_count + ' failed images in this job, regardless of current filters and loaded pages.'
+    : kind === 'unfinished' ? 'Resume ' + job.recoverable_unfinished_count + ' unfinished images. Failed ' + job.counts.failed + ', interrupted ' + job.counts.interrupted + ', pending ' + job.counts.pending + '.'
+    : 'Retry only the ' + items.length + ' selected failures, including selections from other filters.'
+  const consequenceEn = kind === 'cancel'
+    ? (run?.status === 'queued' ? 'This run will be cancelled immediately.' : 'The current image will finish before the run stops.') + ' Files and history will be kept. Cancelled images need a new job.'
+    : 'A new run will use the original files, settings and model. Saved, skipped and cancelled items are excluded. Overall job progress may decrease. ' + (kind === 'unfinished' ? 'This does not release the waiting queue.' : '')
+  return Object.freeze({ jobId: job.job_id, kind, title, path: `/jobs/${id(job.job_id)}/${kind === 'cancel' ? 'cancel' : 'retry'}`, body: Object.freeze({ expected_revision: job.revision, ...(selection ? { selection } : {}) }), get scope() { return t(scope, scopeEn) }, get consequence() { return t(consequence, consequenceEn) }, items: kind === 'items' ? items : Object.freeze([]) })
 }
 
 // No route/component callbacks are retained here. A pending command belongs to one
@@ -96,7 +105,7 @@ export function createJobActions(jobId: string, settled: () => void = () => {}) 
       confirmation.value = null
       message.value = operation.kind === 'cancel'
         ? result.status === 'cancelling' ? '取消请求已接受：当前图片完成后停止后续图片，已保存成品保留。' : '本轮取消已确认，已保存成品与历史保留。请以全任务状态核对其他历史项。'
-        : `${operation.title}已接受：在原任务中新建一轮并加入队尾。全任务进度与本轮进度分别显示。`
+        : t(operation.title + '已接受。新一轮已加入原任务，按当前优先级排队。', tr(operation.title) + ' accepted. A new run was queued for the same job.')
       refreshVersion.value++
     })
     afterSend()

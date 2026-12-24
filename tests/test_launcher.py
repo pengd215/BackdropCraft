@@ -189,6 +189,7 @@ def startup_args(tmp_path):
         acknowledge_experimental=False,
         open_browser=False,
         choose_on_startup=False,
+        autostart=False,
     )
 
 
@@ -207,25 +208,15 @@ def weights(tmp_path, monkeypatch):
     return artifacts
 
 
-def test_remembered_choice_skips_every_dialog(tmp_path, weights):
+@pytest.mark.parametrize("name", ["u2net", "u2netp", None])
+def test_remembered_choice_skips_setup(tmp_path, weights, name):
     args = startup_args(tmp_path)
-    data_dir = args.data_dir
-    startup.save(data_dir, "u2net", data_dir / "models")
-    dialogs = Mock()
-    assert desktop.choose_model(args, dialogs, Mock())
-    assert args.model == "u2net" and args.acknowledge_experimental
-    assert args.model_dir == data_dir / "models"
-    dialogs.askyesnocancel.assert_not_called()
-    dialogs.askchoice.assert_not_called()
-
-
-def test_remembered_decline_opens_history_only(tmp_path, weights):
-    args = startup_args(tmp_path)
-    startup.save(args.data_dir, None)
-    dialogs = Mock()
-    assert desktop.choose_model(args, dialogs, Mock())
-    assert args.model is None and not args.acknowledge_experimental
-    dialogs.askyesnocancel.assert_not_called()
+    startup.save(args.data_dir, name, args.data_dir / "models")
+    assert desktop.configure_startup(args)
+    assert args.model == name and args.acknowledge_experimental == bool(name)
+    assert args.open_browser and not args.show_model_setup
+    if name:
+        assert args.model_dir == args.data_dir / "models"
 
 
 @pytest.mark.parametrize("tamper", ["content", "missing"])
@@ -238,93 +229,30 @@ def test_stale_memory_asks_again_and_never_loads_unverified_bytes(tmp_path, weig
         target.write_bytes(b"swapped by another program")
     else:
         target.unlink()
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = None
-    assert desktop.choose_model(args, dialogs, Mock()) is False
-    dialogs.askyesnocancel.assert_called_once()
+    assert desktop.configure_startup(args)
+    assert args.show_model_setup and args.open_browser
+    assert not args.acknowledge_experimental and args.model is None
 
 
-def test_first_run_cancel_quits_without_remembering(tmp_path, weights):
+def test_first_run_prompts_in_workbench_without_remembering(tmp_path, weights):
     args = startup_args(tmp_path)
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = None
-    assert desktop.choose_model(args, dialogs, Mock()) is False
-    assert startup.resolve(args.data_dir) is None
-
-
-def test_first_run_decline_is_remembered(tmp_path, weights):
-    args = startup_args(tmp_path)
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = False
-    assert desktop.choose_model(args, dialogs, Mock())
-    assert args.model is None and args.open_browser
-    assert startup.resolve(args.data_dir) == {"model_selection": None, "model_dir": None}
-
-
-def test_choice_without_experimental_ack_stays_unremembered(tmp_path, weights):
-    args = startup_args(tmp_path)
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = True
-    dialogs.askchoice.side_effect = lambda _title, _message, options: options[0]
-    dialogs.askyesno.return_value = False
-    assert desktop.choose_model(args, dialogs, Mock())
+    assert desktop.configure_startup(args)
+    assert args.show_model_setup and args.open_browser
     assert args.model is None and not args.acknowledge_experimental
     assert startup.resolve(args.data_dir) is None
 
 
-def test_double_click_enables_verified_model_and_remember_it(tmp_path, weights, monkeypatch):
+def test_explicit_reselection_does_not_erase_choice(tmp_path, weights):
     args = startup_args(tmp_path)
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = True
-    dialogs.askchoice.side_effect = lambda _title, _message, options: options[1]
-    dialogs.askyesno.return_value = True
-    assert desktop.choose_model(args, dialogs, Mock())
-    assert args.model == "u2netp" and args.acknowledge_experimental
-    assert args.model_dir == args.data_dir / "models"
-    assert dialogs.askyesno.call_args.kwargs["default"] == "no"
-    assert (args.data_dir / "models" / "u2netp.onnx").read_bytes() == weights["u2netp"]
-    repeat = startup_args(tmp_path)
-    assert desktop.choose_model(repeat, Mock(), Mock())
-    assert repeat.model == "u2netp"
+    startup.save(args.data_dir, "u2netp", args.data_dir / "models")
+    args.choose_on_startup = True
+    assert desktop.configure_startup(args)
+    assert args.show_model_setup and args.model is None
+    assert startup.resolve(args.data_dir)["model_selection"] == "u2netp"
 
 
-def test_browsed_directory_must_verify(tmp_path, weights):
-    args = startup_args(tmp_path)
-    for name in ("u2net.onnx", "u2netp.onnx"):
-        (args.data_dir / "models" / name).unlink()
-    elsewhere = tmp_path / "自行存放的模型"
-    elsewhere.mkdir()
-    (elsewhere / "u2net.onnx").write_bytes(weights["u2net"])
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = True
-    dialogs.askchoice.side_effect = lambda _title, _message, options: options[0]
-    dialogs.askyesno.return_value = True
-    assert desktop.choose_model(args, dialogs, Mock(return_value=str(elsewhere)))
-    assert args.model == "u2net" and args.model_dir == elsewhere
-    assert dialogs.askchoice.call_args.args[2] == [
-        "本机其他目录…",
-        "不启用模型（仅查看历史）",
-    ]
-
-
-def test_unverified_browsed_directory_warns_and_stays_off(tmp_path, weights):
-    args = startup_args(tmp_path)
-    for name in ("u2net.onnx", "u2netp.onnx"):
-        (args.data_dir / "models" / name).unlink()
-    empty = tmp_path / "空目录"
-    empty.mkdir()
-    (empty / "u2net.onnx").write_bytes(b"not the pinned artifact")
-    dialogs = Mock()
-    dialogs.askyesnocancel.return_value = True
-    dialogs.askchoice.side_effect = lambda _title, _message, options: options[0]
-    assert desktop.choose_model(args, dialogs, Mock(return_value=str(empty)))
-    assert args.model is None and not args.acknowledge_experimental
-    dialogs.showwarning.assert_called_once()
-    dialogs.askyesno.assert_not_called()
-    assert (empty / "u2net.onnx").read_bytes() == b"not the pinned artifact"
-
-
-def test_frozen_no_arguments_uses_desktop_and_cancel_stops(monkeypatch):
+def test_frozen_no_arguments_uses_desktop_and_cancel_stops(monkeypatch, tmp_path):
+    monkeypatch.setattr(launcher, "default_data_dir", lambda: tmp_path / "isolated")
     monkeypatch.setattr(launcher.sys, "frozen", True, raising=False)
     gui = Mock(return_value=False)
     monkeypatch.setattr(desktop, "configure_startup", gui)

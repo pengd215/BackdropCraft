@@ -108,6 +108,16 @@ def record_publication(jobs, item_id, attempt_id, receipt, input_info, output_in
             if tuple(previous) != values:
                 raise AppError("OUTPUT_CHANGED", "本次尝试已有不同的成品提交证据。", 409)
             return
+        if frozen.get("previous") and receipt.get("previous_path"):
+            backup = Path(receipt["target_path"]).with_name(
+                f".backdropcraft-{receipt['operation_id']}.bak"
+            )
+            if str(backup) != receipt["previous_path"]:
+                raise AppError("OUTPUT_CHANGED", "历史成图备份位置异常。", 409)
+            connection.execute(
+                "UPDATE output_media SET path=? WHERE item_id=? AND kind='output_content' AND path=?",
+                (str(backup), frozen["previous"]["item_id"], receipt["target_path"]),
+            )
         connection.execute("INSERT INTO output_commits VALUES (?, ?, ?, ?, ?, ?, ?)", values)
 
 

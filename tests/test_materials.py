@@ -155,7 +155,12 @@ def assert_override_error(directories, globals_, overrides, index, reason):
 
 @pytest.mark.parametrize("value", ["x", "x" * 4096, "E:\\中文 原图"])
 def test_scan_request_valid(value):
-    assert ScanRequest(input_root=value).model_dump() == {"input_root": value}
+    assert ScanRequest(input_root=value).model_dump() == {
+        "input_root": value,
+        "product_mode": False,
+        "auto_number": True,
+        "start_number": 1,
+    }
 
 
 @pytest.mark.parametrize("value", [None, 1, True, 1.0, b"root", [], {}, "", "x" * 4097])
@@ -249,8 +254,18 @@ def test_globals_all_fields_required(plan_data, field):
 @pytest.mark.parametrize("background", [solid(), {"kind": "image", "asset_id": "bg"}])
 def test_globals_valid_matrix(plan_data, logo, watermark, background):
     plan_data["globals"] = {"background": background, "logo": logo, "watermark": watermark}
-    assert PlanRequest.model_validate(plan_data).model_dump() == plan_data
-    assert PlanRequest.model_validate_json(json.dumps(plan_data)).model_dump() == plan_data
+    assert PlanRequest.model_validate(plan_data).model_dump() == {
+        **plan_data,
+        "product_mode": False,
+        "products": None,
+        "repair_path": None,
+    }
+    assert PlanRequest.model_validate_json(json.dumps(plan_data)).model_dump() == {
+        **plan_data,
+        "product_mode": False,
+        "products": None,
+        "repair_path": None,
+    }
 
 
 @pytest.mark.parametrize("field", ["logo", "watermark"])
@@ -447,7 +462,12 @@ def test_capabilities_revision_positive_integer(plan_data, revision):
 @pytest.mark.parametrize("ratio", ["original", "4:3"])
 def test_enabled_ratio_and_output_policies(plan_data, ratio):
     plan_data["ratio"] = ratio
-    assert PlanRequest.model_validate(plan_data).model_dump() == plan_data
+    assert PlanRequest.model_validate(plan_data).model_dump() == {
+        **plan_data,
+        "product_mode": False,
+        "products": None,
+        "repair_path": None,
+    }
 
 
 @pytest.mark.parametrize(

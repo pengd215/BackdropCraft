@@ -1,4 +1,16 @@
-# BackdropCraft · 幕匠：FastAPI 接口设计 V1
+# BackdropCraft：FastAPI 接口设计 V1
+
+## v1.2.0 开发版产品处理补充
+
+以下行为优先于下文旧版的整批先进先出、输入输出分离及禁止覆盖规则。产品模式按一级子目录分组，根目录散图单列。自动编号仅影响成图，首次提交时按扫描结果保存产品和图片编号，补拍续号。默认保存至各产品的「产品成图」，已有独立输出模式保留。受保护目标只可跳过，覆盖需要二次确认。单图和批量各保留一份素材草稿，默认在图片之间优先调度单图。系统设置统一管理语言和单图优先。
+
+- `GET /api/v1/capabilities` 的 `desktop_directory` 提供已检查的本机桌面路径。不可用时返回 `null`，单图需另选目录。
+- `GET /api/v1/preferences` 返回 `language`（`zh-CN` 或 `en`）和 `single_priority`（默认开启），`POST` 用相同字段保存，沿用写请求幂等约定。
+- `POST /api/v1/scans` 新增 `product_mode`（接口默认关闭，工作台批量默认开启）、`auto_number` 和 `start_number`。结果中 `unowned_folders` 与 `inaccessible_paths` 列出排除路径，图片项带 `product_path`、`product_number`、`image_number`、`output_relative_path` 和 `existing`。
+- `POST /api/v1/plans` 产品模式要求 `product_mode=true`、`output_root` 等于输入根及非空 `products` 产品相对路径数组。`repair_path` 可限定到一张原图。计划汇总包含 `existing_count` 和 `protected_count`。
+- `POST /api/v1/jobs` 遇到已验证成图须传 `existing_action` 为 `skip` 或 `replace`，核验变更须重新检查。任务详情 `product_groups` 汇总产品进度，轮次 `queue_position` 反映实际领取顺序。
+- `GET /api/v1/jobs/{job_id}/items/{item_id}/repair` 为已结束的产品任务失败项返回 `scan`、`plan` 和原成图路径。重新扫描后用新扫描 ID 生成单项计划，另行提交，不修改原任务历史。
+
 
 - 日期：2026-12-07
 - 状态：接口设计草案；本文件不代表服务、路由或数据库已经实现。
@@ -275,6 +287,22 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 - `model_ready` 表示已安装且完整性/兼容预检通过，不代表权重已经载入内存。未知模型标识返回 null，不用示例标识冒充安装事实。
 - 输出比例目前只把 original、4:3 纳入接口最小示例；1:1、3:4、16:9、9:16 是否启用取决于最终方案与 capabilities。
 - 普通用户不能通过此接口设置端口、模型、线程或数据库路径。固定排版 profile 与模型/流水线版本在 plan 中快照。
+
+#### 工作台模型设置（v1.2.0 开发中）
+
+以下接口都需要本机会话，写入操作还需要同源请求、CSRF 与 UUID 幂等编号。设置与浏览操作每次只受理一项，在本次服务进程内按编号去重。返回 202 仅表示已受理，操作结果从 `GET /capabilities` 的 `model_setup` 读取。
+
+- `GET /models` 返回 `installed`（模型名对应已校验目录）、`destination` 和 `can_browse`。可传 `directory` 校验另一个本机目录。只检查两个固定文件，不下载。
+- `POST /models/browse` 在 Windows 打开目录选择窗口，不修改设置。完成后 `phase=browsed`，取消时 `directory` 为空。
+- `POST /models/choice` 使用 `selection` 指定 `u2net`、`u2netp` 或 null。null 表示仅查看历史。启用模型必须传 `acknowledge_experimental=true`，另传已有 `directory` 或 `download=true` 二选一。下载仅写入数据目录下的 models，不接受 URL 或自选下载目标。
+- `POST /models/{operation}/cancel` 仅取消对应编号的下载。进入校验或启动阶段后无法取消。
+- `model_setup` 包含 `prompt`、`operation`、`phase` 及对应阶段的选择、目录、字节计数或提示。状态包括 idle、browsing、browsed、downloading、cancelling、cancelled、verifying、starting、done、failed。仅下载阶段显示 received / total。成功切换后按新模型重新预检，旧任务快照保持不变。
+
+#### 工作台目录选择与常用方案（v1.2.0 开发版）
+
+- capabilities 的 folder_picker 为 true 时，可使用 POST /folders/{purpose}/browse。purpose 取 input 或 output。202 返回 operation，通过 model_setup 的 operation 和 purpose 区分本次操作。用户取消时保留旧路径。目录选择和模型设置共用单个操作通道。
+- GET /presets 返回按保存时间倒序排列的本机方案。POST /presets 接收 name、globals、ratio，返回含 id 的方案。name 去除首尾空白后不能为空，输入最多 40 字符，忽略大小写重名返回 409 PRESET_EXISTS。globals 沿用计划的全局素材结构，ratio 取 original 或 4:3。保存时核对素材角色与有效期。
+- POST /presets/{preset_id}/remove 返回该 id，重复删除结果相同。方案增删使用持久幂等记录。方案保存在 SQLite 的 application_metadata 表中，键为 material_presets。方案引用的素材持续有效，删除方案后按剩余引用与原有效期判断。删除不影响任务和成品。
 
 ### 5.3 POST /uploads
 
@@ -608,7 +636,7 @@ invalid 表示存在业务阻断项，failed 表示计划准备发生系统性�
 ```
 
 - 只接受 ready、未过期、未消费且版本匹配的 plan；acknowledge_warning_ids 必须恰好包含用户已确认的全部 warning ID。info 无须确认，blocking 不能确认后绕过。
-- 单图配置完整、计划无 warning 时前端自动提交；有 warning 时暂停并提示用户确认，不把“拖入即处理”解释为绕过校验。
+- 单图默认点击「检查并处理」后发起预检。也可勾选「选图后自动处理」让配置齐全时选入的新图直接预检。计划就绪且无 warning 时提交，有 warning 时暂停并提示用户确认。
 - 提交复核目录结构/文件元信息、当前能力版本与输出占用；文件检查离开事件循环执行。变化返回 409 `SCAN_STALE` / `PLAN_STALE` / `OUTPUT_CONFLICT`，不得沿旧计划静默处理新内容。
 - 文件系统不能与提交事务完全原子锁定；入队后逐张执行仍要校验输入指纹和目标安全性。入队后新增文件留到下一次扫描，不扩展本任务。
 - 创建输出目录、规范化目标并在数据库中排他预留；唯一性按实际文件系统路径身份比较，而非原始字符串。目录创建失败不产生可执行任务；事务失败最多留下空目录，不删除用户文件。
@@ -725,11 +753,15 @@ job_item.status：`pending|processing|succeeded|failed|skipped|cancelled|interru
 
 ### 8.4 GET /jobs
 
+v1.2.0 开发版的任务摘要增加 display_name（文件名或输入文件夹名）和 thumbnail_media_id（首个可用成品缩略图，暂无时为 null）。
+
 分页，排序固定 `created_at DESC, job_id DESC`。可选参数：type=`single|folder`、status（可重复）、created_from（包含）、created_before（不包含）。时间均 UTC；客户端显示“今日任务”时将本地日界转换后查询，不与今日完成量混为一谈。
 
 每条返回 `JobSummary`：job_id、type、status、revision、created_at、updated_at、counts、progress、current_run、can_cancel、can_retry、can_recover、retryable_failed_count、recoverable_unfinished_count。列表不内嵌所有图片、规则与大图。
 
 ### 8.5 GET /jobs/{job_id}/items 与单项详情
+
+v1.2.0 开发版为新单图任务增加可选的 input.preview_media_id，指向最长边 1280 像素以内的原图预览。媒体接口只允许预览，不支持 download=true。批量和旧记录回退到 input.thumbnail_media_id。
 
 列表分页，参数 status（可重复）、directory、include_descendants；目录筛选规则同 scan items。排序固定 manifest sequence 升序。详情路径为 `/jobs/{job_id}/items/{item_id}`，校验 item 确属此 job。
 

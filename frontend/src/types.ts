@@ -8,7 +8,23 @@ export interface ApiErrorBody {
 }
 export interface Page<T> { items: T[]; next_cursor: string | null; total: number; revision: number }
 export interface Session { csrf_token: string; expires_at: string }
+export type ModelName = 'u2net' | 'u2netp'
+export interface ModelSetup {
+  directory?: string
+  purpose?: 'models' | 'input' | 'output'
+  phase: 'idle' | 'browsing' | 'browsed' | 'downloading' | 'cancelling' | 'verifying' | 'starting' | 'done' | 'failed' | 'cancelled'
+  selection?: ModelName | null
+  prompt: boolean
+  operation?: string
+  received?: number
+  bytes_per_second?: number
+  total?: number
+  message?: string
+}
 export interface Capabilities {
+  model_setup?: ModelSetup
+  folder_picker?: boolean
+  desktop_directory?: string | null
   api_version: string
   capabilities_revision: number
   timezone: string
@@ -43,12 +59,17 @@ export interface Upload {
 }
 export interface Asset extends Omit<Upload, 'upload_id'> { asset_id: string; role: Role; has_alpha: boolean }
 export interface Scan {
+  product_mode?: boolean; auto_number?: boolean; start_number?: number; unowned_folders?: string[]; inaccessible_paths?: string[]
   scan_id: string; status: 'queued' | 'scanning' | 'completed' | 'failed'; input_root: string
   discovered_images: number; total_images: number | null; current_directory: string | null
   directory_count: number; ignored_non_images: number; error: ApiErrorBody | null
 }
 export interface ScanDirectory { relative_path: string; parent_path: string | null; depth: number; direct_image_count: number; subtree_image_count: number }
-export interface ScanItem { scan_item_id: string; relative_path: string; sequence: number; bytes: number; modified_at: string }
+export interface ScanItem {
+  scan_item_id: string; relative_path: string; sequence: number; bytes: number; modified_at: string
+  product_path?: string; product_number?: number | null; output_relative_path?: string
+  existing?: 'new' | 'verified' | 'protected'
+}
 export interface ResolvedDirectory {
   relative_path: string; direct_item_count?: number; subtree_item_count?: number
   effective?: Materials | null; inherited_from?: Record<Role, string> | null
@@ -62,7 +83,7 @@ export interface Plan {
   plan_id: string; revision: number
   status: 'queued' | 'preparing' | 'ready' | 'invalid' | 'failed' | 'expired' | 'consumed'
   expires_at: string | null; job_id: string | null
-  summary: { candidate_count: number; excluded_asset_count: number; total_items: number; will_process: number; will_skip: number; preflight_failed_items: number; directory_count: number } | null
+  summary: { existing_count?: number; protected_count?: number; candidate_count: number; excluded_asset_count: number; total_items: number; will_process: number; will_skip: number; preflight_failed_items: number; directory_count: number } | null
   snapshot: Snapshot | null
   issue_counts: { blocking: number; warning: number; info: number }
   error: ApiErrorBody | null
@@ -74,6 +95,9 @@ export interface Run {
   active_elapsed_ms: number; created_at?: string; error?: ApiErrorBody | null
 }
 export interface Job {
+  product_groups?: Array<{ path: string; number: number | null; total: number; settled: number; failed: number; skipped: number; active: boolean }>
+  product_mode?: boolean
+  display_name?: string; thumbnail_media_id?: string | null
   job_id: string; type: 'single' | 'folder'; status: string; revision: number; plan_id?: string
   created_at: string; updated_at: string; input_root?: string | null; output_root?: string
   counts: Counts; progress: { settled: number; total: number; fraction: number }
@@ -84,9 +108,11 @@ export interface Job {
   snapshot?: Snapshot | null; error?: ApiErrorBody | null
 }
 export interface JobItem {
+  skip_reason?: 'verified' | 'protected'
+  product_number?: number | null; product_path?: string
   item_id: string; sequence: number; relative_path: string; status: string; stage: string | null
   attempt_count: number; last_finished_result: string | null
-  input: { width: number | null; height: number | null; thumbnail_media_id: string | null } | null
+  input: { width: number | null; height: number | null; preview_media_id?: string | null; thumbnail_media_id: string | null } | null
   output: { width: number; height: number; format: string; relative_path: string; thumbnail_media_id: string | null; preview_media_id: string | null; content_media_id: string | null } | null
   effective_materials: Materials | null; elapsed_ms: number | null; error: ApiErrorBody | null
 }

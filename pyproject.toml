@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "backdropcraft"
-version = "1.1.0"
+version = "1.2.0.dev4"
 description = "Local-first product image background removal and compositing"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
-license = "Apache-2.0"
+license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 dependencies = [
   "fastapi>=0.115,<1",
