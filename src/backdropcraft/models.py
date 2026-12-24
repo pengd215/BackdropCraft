@@ -6,6 +6,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -109,7 +110,34 @@ def verified_model_bytes(model_dir: Path, selection: str) -> bytes:
     return content
 
 
-def install_model(model_dir: Path, selection: str, *, acknowledge_experimental: bool) -> dict:
+def _download_response(spec):
+    """Prefer the public release link. Fall back only before receiving a file."""
+    headers = {
+        "Accept": "application/octet-stream",
+        "User-Agent": "BackdropCraft-local-model-installer",
+    }
+    try:
+        return urllib.request.urlopen(
+            urllib.request.Request(spec["source_url"], headers=headers), timeout=30
+        )
+    except urllib.error.HTTPError as error:
+        error.close()
+        if error.code not in (403, 404, 429, 500, 502, 503, 504):
+            raise
+    headers["X-GitHub-Api-Version"] = "2022-11-28"
+    return urllib.request.urlopen(
+        urllib.request.Request(spec["asset_api_url"], headers=headers), timeout=30
+    )
+
+
+def install_model(
+    model_dir: Path,
+    selection: str,
+    *,
+    acknowledge_experimental: bool,
+    progress: Callable[[int], None] | None = None,
+    before_publish: Callable[[], None] | None = None,
+) -> dict:
     spec = model_spec(selection)
     if not acknowledge_experimental:
         raise AppError(
@@ -133,15 +161,7 @@ def install_model(model_dir: Path, selection: str, *, acknowledge_experimental: 
     written = False
     identity = None
     try:
-        request = urllib.request.Request(
-            spec["asset_api_url"],
-            headers={
-                "Accept": "application/octet-stream",
-                "X-GitHub-Api-Version": "2022-11-28",
-                "User-Agent": "BackdropCraft-local-model-installer",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with _download_response(spec) as response:
             if not response.url.startswith("https://"):
                 raise AppError("MODEL_DOWNLOAD_FAILED", "模型下载必须保持 HTTPS。", 503)
             digest = hashlib.sha256()
@@ -151,12 +171,14 @@ def install_model(model_dir: Path, selection: str, *, acknowledge_experimental: 
                 info = os.fstat(stream.fileno())
                 identity = (info.st_dev, info.st_ino)
                 while written_bytes <= spec["bytes"]:
-                    chunk = response.read(min(1024 * 1024, spec["bytes"] + 1 - written_bytes))
+                    chunk = response.read(min(64 * 1024, spec["bytes"] + 1 - written_bytes))
                     if not chunk:
                         break
                     digest.update(chunk)
                     written_bytes += len(chunk)
                     stream.write(chunk)
+                    if progress:
+                        progress(written_bytes)
                 stream.flush()
                 os.fsync(stream.fileno())
         if written_bytes != spec["bytes"] or digest.hexdigest() != spec["sha256"]:
@@ -164,6 +186,8 @@ def install_model(model_dir: Path, selection: str, *, acknowledge_experimental: 
         checked_local_path(root)
         checked_local_path(temporary)
         checked_local_path(target, must_exist=False)
+        if before_publish:
+            before_publish()
         os.link(temporary, target)
         verified_model_bytes(root, selection)
         return {**spec, "already_installed": False}
@@ -173,7 +197,7 @@ def install_model(model_dir: Path, selection: str, *, acknowledge_experimental: 
         ) from error
     except (urllib.error.URLError, TimeoutError, http.client.HTTPException) as error:
         raise AppError(
-            "MODEL_DOWNLOAD_FAILED", "官方模型下载失败，请检查网络后重试安装命令。", 503
+            "MODEL_DOWNLOAD_FAILED", "模型下载失败，请检查网络后重试，或选择本机已有的模型。", 503
         ) from error
     except OSError as error:
         raise AppError(

@@ -285,19 +285,17 @@ def test_stop_resident_survives_failing_component():
 def test_autostart_uses_remembered_model_without_dialog_or_browser(tmp_path, weights):
     args = launcher_args(tmp_path, autostart=True)
     startup.save(args.data_dir, "u2netp", args.data_dir / "models")
-    dialogs = Mock()
-    assert desktop.choose_model(args, dialogs, Mock())
+    assert desktop.configure_startup(args)
     assert args.model == "u2netp" and args.acknowledge_experimental
     assert args.open_browser is False
-    dialogs.askyesnocancel.assert_not_called()
+    assert not args.show_model_setup
 
 
 def test_autostart_without_memory_opens_history_only_without_dialog(tmp_path, weights):
     args = launcher_args(tmp_path, autostart=True)
-    dialogs = Mock()
-    assert desktop.choose_model(args, dialogs, Mock())
+    assert desktop.configure_startup(args)
     assert args.model is None and args.open_browser is False
-    dialogs.askyesnocancel.assert_not_called()
+    assert not args.show_model_setup
 
 
 @pytest.fixture

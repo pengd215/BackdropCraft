@@ -15,11 +15,15 @@ from .errors import AppError
 from .images import LAYOUT_PROFILE, canvas_size, decode_image
 from .materials import resolve_directories
 from .paths import _check_ancestors, checked_local_path, validate_roots
+from .products import require_root
 from .scanning import ScanManifest, _modified_at, scan_directory
 from .storage import display_name, identifier, read_import
 
 # Never copy exception text/details from a resource reader into public issues.
 _MESSAGES = {
+    "PRODUCT_EXISTS": "此前生成的成图仍在，提交前请选择跳过或覆盖。",
+    "PRODUCT_PROTECTED": "成图目录或文件来源不明，或内容已修改，已保护并跳过。",
+    "PRODUCT_DIRECTORY_UNAVAILABLE": "此产品的成图目录不可写，请检查权限后重扫。",
     "SCAN_STALE": "来源清单已改变，请重新扫描并确认。",
     "SCAN_INCOMPLETE": "无法完整复核来源目录，请检查权限后重新扫描。",
     "SCAN_LIMIT_EXCEEDED": "来源目录超过扫描安全上限，请重新选择。",
@@ -228,6 +232,8 @@ def build_plan(
     if payload["skip_policy"] != "never":
         issue("FEATURE_DISABLED", field="/skip_policy")
 
+    product_mode = payload.get("product_mode", False)
+    scan_options = {"product_mode": True} if product_mode else {}
     folder = payload["source"]["kind"] == "folder"
     root = None
     source_error = None
@@ -235,6 +241,19 @@ def build_plan(
     upload = resources.get(upload_id) if upload_id else None
     if folder:
         candidates = deepcopy(scan.items) if scan is not None else []
+        if product_mode:
+            selected = set(payload["products"])
+            if not selected.issubset({item["product_path"] for item in candidates}):
+                raise AppError("PRODUCT_MAPPING_CHANGED", "选择的产品已改变，请重新扫描。")
+            candidates = [
+                item
+                for item in candidates
+                if item["product_path"] in selected
+                and (
+                    not payload.get("repair_path")
+                    or item["relative_path"] == payload["repair_path"]
+                )
+            ]
         source_directories = deepcopy(scan.directories) if scan is not None else []
         if scan is None or input_root is None:
             source_error = "SCAN_NOT_READY"
@@ -242,7 +261,7 @@ def build_plan(
         else:
             try:
                 root = checked_local_path(input_root)
-                if scan_directory(root).manifest_digest != scan.manifest_digest:
+                if scan_directory(root, **scan_options).manifest_digest != scan.manifest_digest:
                     issue("SCAN_STALE", field="/source")
             except AppError as error:
                 source_error = error.code
@@ -272,8 +291,12 @@ def build_plan(
     try:
         destination = checked_local_path(payload["output_root"], must_exist=False)
         if folder and input_root is not None:
-            validate_roots(input_root, destination)
-        _writable_directory(destination)
+            if product_mode:
+                require_root(input_root, destination)
+            else:
+                validate_roots(input_root, destination)
+        if not product_mode:
+            _writable_directory(destination)
         output_root = destination
     except AppError as error:
         issue(error.code, field="/output_root")
@@ -352,6 +375,24 @@ def build_plan(
             "output_height": None,
             "preflight_error": None,
         }
+        if not folder and output_root is not None:
+            from .desktop import number_desktop_output
+
+            number_desktop_output(item, output_root)
+        if product_mode:
+            item.update(
+                {
+                    k: candidate[k]
+                    for k in (
+                        "product_number",
+                        "image_number",
+                        "product_path",
+                        "output_relative_path",
+                        "existing",
+                        "previous",
+                    )
+                }
+            )
         content = None
         try:
             if source_error is not None:
@@ -420,6 +461,14 @@ def build_plan(
     planned_targets: list[tuple[dict, Path]] = []
     for item in items:
         relative = item["relative_path"]
+        if product_mode and item["existing"] != "new":
+            issue(
+                "PRODUCT_EXISTS" if item["existing"] == "verified" else "PRODUCT_PROTECTED",
+                "info",
+                "item",
+                relative,
+            )
+            continue
         try:
             output_relative = _relative_path(item["output_relative_path"])
             if output_root is not None:
@@ -431,9 +480,19 @@ def build_plan(
                 _writable_directory(target.parent)
                 planned_targets.append((item, target))
         except AppError as error:
-            issue(error.code, scope="item", relative_path=relative, field="/output_root")
+            if product_mode and error.code == "OUTPUT_UNWRITABLE":
+                item["preflight_error"] = _error_body("PRODUCT_DIRECTORY_UNAVAILABLE")
+                issue("PRODUCT_DIRECTORY_UNAVAILABLE", "warning", "item", relative)
+            else:
+                issue(error.code, scope="item", relative_path=relative, field="/output_root")
         except OSError:
-            issue("OUTPUT_UNWRITABLE", scope="item", relative_path=relative, field="/output_root")
+            if product_mode:
+                item["preflight_error"] = _error_body("PRODUCT_DIRECTORY_UNAVAILABLE")
+                issue("PRODUCT_DIRECTORY_UNAVAILABLE", "warning", "item", relative)
+            else:
+                issue(
+                    "OUTPUT_UNWRITABLE", scope="item", relative_path=relative, field="/output_root"
+                )
 
     # Existing targets are already blocked above via _check_ancestors; this adds the two
     # database-side cases so submission is not the first place the user learns about them.
@@ -474,7 +533,7 @@ def build_plan(
     # Full digests retain ns and detect earlier files changing during later decodes.
     if folder and root is not None and scan is not None:
         try:
-            if scan_directory(root).manifest_digest != scan.manifest_digest:
+            if scan_directory(root, **scan_options).manifest_digest != scan.manifest_digest:
                 issue("SCAN_STALE", field="/source")
         except AppError as error:
             issue(error.code, field="/source")
@@ -484,6 +543,8 @@ def build_plan(
             issue("SCAN_STALE", field="/source")
     if not items:
         issue("NO_PROCESSABLE_IMAGES")
+    verified = sum(i.get("existing") == "verified" for i in items)
+    protected = sum(i.get("existing") == "protected" for i in items)
     return {
         "directories": directories,
         "items": items,
@@ -492,8 +553,9 @@ def build_plan(
             "candidate_count": len(candidates),
             "excluded_asset_count": excluded_count,
             "total_items": len(items),
-            "will_process": len(items),
-            "will_skip": 0,
+            "will_process": len(items) - verified - protected,
+            "will_skip": verified + protected,
+            **({"existing_count": verified, "protected_count": protected} if product_mode else {}),
             "preflight_failed_items": sum(item["preflight_error"] is not None for item in items),
             "directory_count": len(source_directories),
         },

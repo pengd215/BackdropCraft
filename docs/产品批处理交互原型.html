@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BackdropCraft</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#1a2b46;font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;--blue:#3156d3;--line:#dfe6f1;--muted:#586982;--ok:#087452}
+header{background:#fff;border-bottom:1px solid var(--line)}main,.top{width:min(1170px,94%);margin:auto}.top,.row,.bar,.actions,button,.tags{display:flex;align-items:center;gap:10px}.top{min-height:68px}.logo{flex:none;width:34px;height:34px}.top b{font-size:18px}.fill{flex:1}main{padding:22px 0 42px}.bar{justify-content:space-between;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.4px}h2{font-size:17px}h3{font-size:15px}small,.hint{color:var(--muted);font-size:13px}.tag{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:8px;background:#eef2f8;color:var(--muted);font-size:12px;font-weight:600}.blue{color:var(--blue);background:#eaf0ff}.green{color:var(--ok);background:#e6f7ef}.amber{color:#95501a;background:#fff2df}button,select,input{font:inherit}button,select,input[type=number]{min-height:36px;padding:6px 13px;color:inherit;background:#fff;border:1px solid #cbd6e7;border-radius:8px;cursor:pointer;justify-content:center;line-height:1.45}button{font-weight:500;transition:background .14s,box-shadow .16s,transform .13s}button:hover:enabled{background:#eef3ff;border-color:#94a7d3}button:active:enabled{transform:scale(.98)}button.primary{background:var(--blue);color:#fff;border-color:transparent}button.primary:hover:enabled{background:#2648bb;box-shadow:0 4px 12px #3156d326}button.warn{border-color:#efd8c1;color:#9c471c}button:disabled,input:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #91abfa;outline-offset:2px}button.link{padding:3px 6px;border:0;color:var(--blue);background:transparent}button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}.panel,dialog{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 3px 10px #233d6304}.panel{padding:20px}.lead{margin-bottom:18px}.lead p{margin-top:4px}.grid{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:16px;align-items:start}.side{display:grid;gap:14px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0;gap:10px}.metric{border-right:1px solid var(--line);padding:0 16px}.metric:first-child{padding-left:0}.metric:last-child{border:none}.metric strong{display:block;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}.folder{width:30px;color:#6384df}.track{height:7px;border-radius:10px;background:#e9eef7;overflow:hidden}.track i{display:block;height:100%;background:var(--blue);transition:width .23s;border-radius:inherit}.live{margin-top:12px;min-height:28px;flex-wrap:wrap}.live strong{font-size:13px}.split{border-top:1px solid var(--line);margin:16px 0}.list{overflow:auto;max-height:375px;margin:10px -6px 0}table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;white-space:nowrap;font-size:13px}th{position:sticky;top:0;background:#f2f5fa;z-index:1;color:#50627f;font-weight:500}td,th{padding:10px}td{border-bottom:1px solid #edf0f6;font-variant-numeric:tabular-nums}td strong{font-weight:600}tr.current{background:#f4f7ff}tr .tag{padding:2px 7px}.side .panel>p,.side label+p{margin-top:7px}.side .primary{width:100%;min-height:42px;margin-top:15px}.side label{font-weight:600}.side .caption{font-size:12px;margin-top:6px}.opt{display:flex;align-items:center;gap:10px;justify-content:space-between}.opt input[type=checkbox]{appearance:none;position:relative;cursor:pointer;width:38px;height:22px;background:#b5c1d1;border-radius:15px;transition:background .16s;flex:none;margin:0}.opt input:checked{background:var(--blue)}.opt input[type=checkbox]:before{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:white;box-shadow:0 1px 3px #14274f40;transition:transform .18s}.opt input:checked:before{transform:translateX(16px)}input[type=number]{width:94px}.sample{border-radius:9px;background:#f2f6fd;padding:10px 12px;margin-top:12px;overflow-wrap:anywhere}.sample b{display:block;font-size:13px;margin-top:2px}.exception{background:#fff9ef;border:1px solid #f7e6c7;padding:12px;border-radius:10px;margin-top:14px}.exception p{font-size:13px;color:#815322}.exception .link{min-height:26px;font-size:13px}.actions{justify-content:flex-end;flex-wrap:wrap;margin-top:20px}.actions button{min-width:86px}dialog{padding:24px;color:inherit;width:min(468px,94vw);box-shadow:0 15px 65px #142d5430}dialog[open]{animation:appear .16s ease-out}dialog::backdrop{background:#1a294755;backdrop-filter:blur(2px)}dialog p,dialog label{margin-top:16px}dialog .sample p{margin:0}.log{font-size:13px;color:var(--muted);margin:10px 0 0;padding:0;list-style:none}.log li{border-left:2px solid #bacbfd;padding:3px 0 3px 10px;margin:6px 0}.right{margin-left:auto}.mono{font-family:Consolas,monospace}.row{flex-wrap:wrap}#done{font-weight:600}.white{width:14px;height:14px;border:1px solid #c5d0e2;background:white;border-radius:50%}.note{font-size:12px;margin:14px 2px;color:var(--muted)}[hidden]{display:none!important}
+@keyframes appear{from{opacity:.35;transform:translateY(4px)}}
+@media(max-width:950px){.grid{grid-template-columns:1fr}.side{grid-row:1;grid-template-columns:1fr 1fr}.metric{padding:0 8px}.list{max-height:310px}}
+@media(max-width:600px){.panel{padding:14px}.top b{font-size:15px}.top .tag{display:none}.top{gap:6px}.top button{padding:6px 9px}.side{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.metric{padding:0;border:0}.lead>div:first-child{width:100%}.side .split{margin:12px 0}.metric strong{font-size:22px}h1{font-size:20px}.grid>*{min-width:0}.bar{gap:6px}dialog{padding:18px}.side .panel{min-width:0}}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="top"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none">
+  <rect x="3" y="3" width="22" height="22" rx="5" stroke="#3156D3" stroke-width="1.5"/>
+  <path d="M8 20V8h12M8 17l5-5 7 8" stroke="#3156D3" stroke-width="1.5"/>
+  <path d="M18 6v6m-3-3h6" stroke="#3156D3" stroke-width="1.5"/>
+</svg><b id="brand"></b><span class="tag blue" id="prototype"></span><div class="fill"></div><button id="settings"><svg viewBox="0 0 24 24"><path d="M3 7h7m4 0h7M3 17h12m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></svg><span id="settingsLabel"></span></button></div></header>
+<main>
+<div class="bar lead"><div><h1 id="title"></h1><p class="hint" id="intro"></p></div><div class="row"><button class="link" id="fast"></button><button id="reset"></button></div></div>
+<div class="grid">
+<section class="panel">
+<div class="bar"><div class="row"><svg class="folder" viewBox="0 0 32 28"><path d="M2 5Q2 2 5 2H12L16 6H27Q30 6 30 9V23Q30 26 27 26H5Q2 26 2 23Z" fill="#9db7fa"/><rect x="2" y="10" width="28" height="16" rx="3" fill="currentColor"/></svg><h2 id="project"></h2></div><div class="row"><span class="tag" id="phase"></span><span id="initialFailures" class="tag amber"></span></div></div>
+<div class="metrics" id="metrics"></div>
+<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="400" aria-labelledby="title"><i id="progress"></i></div>
+<div class="bar live"><strong id="live"></strong><span id="done"></span></div>
+<div id="exception" class="exception"><div class="bar"><strong id="bad"></strong><button class="link" id="detail"></button></div><p id="reason"></p></div>
+<div class="split"></div><div class="bar"><h3 id="listTitle"></h3><span class="hint" id="sort"></span></div>
+<div class="list" id="list"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+</section>
+<aside class="side">
+<section class="panel">
+<div class="bar"><h2 id="rules"></h2><span class="tag"><i class="white"></i><span id="white"></span></span></div>
+<div class="split"></div>
+<label class="opt"><span id="autoLabel"></span><input type="checkbox" id="auto" checked></label>
+<p class="hint" id="autoHelp"></p>
+<div class="bar" id="startBox" style="margin-top:12px"><label for="start" id="startLabel"></label><input type="number" min="1" max="999999" id="start" value="1"></div>
+<div class="sample"><small id="preview"></small><b id="output" class="mono"></b></div>
+<button class="primary" id="run"></button>
+</section>
+<section class="panel">
+<div class="bar"><h2 id="quick"></h2><span class="tag blue" id="priority"></span></div>
+<p class="hint" id="singleHelp"></p>
+<div class="sample"><b>STUDIO_081.jpg</b><small id="singleOut"></small></div>
+<button id="rush" style="width:100%;margin-top:12px"></button>
+<ul class="log" id="log" aria-live="polite"></ul>
+</section>
+</aside>
+</div>
+<p class="note" id="note"></p>
+</main>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="bar"><h2 id="modalTitle"></h2><button class="link" id="close">✕</button></div><div id="body"></div><div id="actions" class="actions"></div></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+let en=false, priority=true, mark=true
+const t=(zh,english)=>en?english:zh
+const set=(id,zh,english)=>$(id).textContent=t(zh,english)
+const pad=(n,length=3)=>String(n).padStart(length,'0')
+const tag=(text,tone='')=>'<span class="tag '+tone+'">'+text+'</span>'
+let batch='ready',pos=0,skipped=0,urgent='idle',failed=false,repaired=false,events=[],timer,serial=1
+const auto=()=>$('auto').checked
+const number=i=>auto()?pad(serial+i):'—'
+const folder=i=>'Shooting_'+(i+1)
+const file=(i,j)=>auto()?number(i)+'-'+pad(j,2)+'.png':'IMG_'+pad(8*i+j,4)+'.jpg.png'
+function output(i,j){return folder(i)+'/产品成图/'+file(i,j)}
+function record(zh,english){events.unshift([zh,english]);events.length=Math.min(3,events.length);drawLog()}
+function drawLog(){$('log').innerHTML=events.map(e=>'<li>'+t(...e)+'</li>').join('')}
+function drawTable(){
+  const titles=t(['产品编号','原文件夹','首张成图','进度','状态'],['Product ID','Original folder','First output','Progress','Status'])
+  $('head').innerHTML='<tr>'+titles.map(a=>'<th>'+a+'</th>').join('')+'</tr>'
+  let html=''
+  for(let i=0;i<50;i++){
+    const count=Math.min(8,Math.max(0,pos-i*8)),current=batch==='running'&&Math.floor(pos/8)===i
+    let status=tag(t('待处理','Pending'))
+    if(batch==='ready'&&i<2)status=tag(t('已有成图','Exists'),'blue')
+    else if(skipped&&i<2)status=tag(t('已跳过','Skipped'))
+    else if(current)status=tag(urgent==='busy'?t('等待单图','Waiting'):t('处理中','Running'),'blue')
+    else if(count===8)status=tag(t('完成','Done'),'green')
+    if(i===2&&!repaired)status=tag(failed?t('1 张失败','1 failed'):t('1 张异常','1 issue'),'amber')
+    html+='<tr class="'+(current?'current':'')+'"><td><strong>'+number(i)+'</strong></td><td>'+folder(i)+'</td><td class="mono">'+file(i,1)+'</td><td>'+count+' / 8</td><td>'+status+'</td></tr>'
+  }
+  if ($('rows').innerHTML!==html) $('rows').innerHTML=html
+}
+function draw(){
+  const ready=batch==='ready',done=batch==='done',busy=urgent==='busy'
+  $('auto').disabled=$('start').disabled=!ready
+  $('fast').hidden=batch!=='running'||busy||urgent==='queued'&&priority
+  set('fast','快进到批量结束','Fast-forward batch')
+  $('startBox').hidden=!auto()
+  $('output').textContent=output(0,1)
+  $('run').disabled=!ready||busy||!$('start').checkValidity()
+  $('rush').disabled=urgent==='queued'||busy
+  $('initialFailures').hidden=!failed
+  set('initialFailures','失败 1 张','1 failed')
+  $('phase').className='tag '+(done?'green':'blue')
+  $('phase').textContent=ready?t('已扫描','Scanned'):done?t('批量已结束','Batch finished'):busy?t('批量等待中','Batch waiting'):t('批量处理中','Batch running')
+  $('metrics').innerHTML=[[50,t('产品','Products')],[400,t('原图','Originals')],[pos-skipped-Number(failed),t('本次成功','Saved')],[skipped,t('已跳过','Skipped')]].map(([n,v])=>'<div class="metric"><small>'+v+'</small><strong>'+n+'</strong></div>').join('')
+  $('progress').style.width=(pos/4)+'%'
+  $('progress').parentElement.setAttribute('aria-valuenow',pos)
+  $('done').textContent=pos+' / 400'
+  $('live').textContent=busy?t('单图正在处理 · STUDIO_081.jpg','Single image in progress · STUDIO_081.jpg'):ready?t('已有 16 张成图，开始前可统一选择','16 existing outputs to review'):done?(repaired?t('已完成 · 失败图片已修复','Finished · Image repaired'):t('处理结束 · 1 张需要修复','Finished · 1 image needs attention')):folder(Math.floor(pos/8))+'  ·  IMG_'+pad(pos+1,4)+'.jpg'
+  $('bad').textContent='Shooting_3 / IMG_0018.jpg'
+  if(done)set('reason','图片损坏，无法解码。重新导出后可只处理这张图片。','Cannot decode the image. Re-export it and rescan only this image.')
+  else set('reason','图片损坏，无法解码。请重新导出为 JPG 或 PNG 后重新扫描。其余图片继续处理。','Cannot decode this image. Export a fresh JPG or PNG and rescan. Other images will continue.')
+  $('exception').hidden=repaired
+  if(done)set('detail','查看并修复','Review and fix')
+  else set('detail','查看原因','Details')
+  $('run').textContent=ready?t('扫描确认并开始处理','Review and start batch'):done?t('批量已结束','Batch finished'):busy?t('等待单图完成','Waiting for single image'):t('批量处理中','Batch running')
+  $('priority').textContent=priority?t('单图优先','Priority on'):t('按提交顺序','FIFO')
+  $('singleOut').textContent=mark?t('白底 · 添加水印 · 独立保存','White · Watermark · Separate output'):t('白底 · 无水印 · 独立保存','White · No watermark · Separate output')
+  $('singleHelp').textContent=priority?t('当前图片保存后先处理单图，完成后自动继续批量。','After the current image, process the single image first, then resume the batch.'):t('按提交顺序处理，单图将等待当前批量结束。','New requests wait for the current batch to finish.')
+  $('rush').textContent=busy?t('正在处理','Processing'):urgent==='queued'?t('单图已排队','Single image queued'):t('处理临时单图','Process single image')
+  drawTable();drawLog()
+}
+function translate(){
+  document.documentElement.lang=en?'en':'zh-CN'
+  set('brand','BackdropCraft','BackdropCraft');set('prototype','交互原型','Prototype')
+  set('settingsLabel','系统设置','Settings')
+  set('title','产品批量处理','Batch processing')
+  set('intro','模拟 50 个产品，每个 8 张图。试试批量处理时插入一张急单。','50 products with 8 photos each. Try sending a single image while the batch is running.')
+  set('reset','重置演示','Reset demo');set('project','新品拍摄','Studio batch')
+  set('listTitle','产品清单','Product list');set('sort','按文件夹名称自然排序','Natural folder order')
+  set('rules','批量设置','Batch settings');set('white','纯白底','White')
+  set('autoLabel','按顺序自动编号','Auto-number products')
+  set('autoHelp','一个产品一个编号，保留原文件夹和原图名称。','One ID per product. Original folders and files stay unchanged.')
+  set('startLabel','起始编号','First ID');set('preview','成图路径示例','Example output path')
+  set('quick','单图处理','Single image')
+  set('note','此原型只模拟流程和数据，不读取、重命名或覆盖磁盘文件。演示速度不代表真实抠图速度。','Simulation only. No files are read, renamed or overwritten. Demo speed is unrelated to processing speed.')
+  $('close').setAttribute('aria-label',t('关闭','Close'))
+  draw()
+}
+function dialog(title,body,buttons){
+  $('modalTitle').textContent=title
+  $('body').innerHTML=body
+  $('actions').replaceChildren()
+  for (const [name,style,handler] of buttons){
+    const b=document.createElement('button')
+    b.textContent=name;b.className=style;b.onclick=()=>{$('modal').close();handler?.()}
+    $('actions').append(b)
+  }
+  $('modal').showModal()
+}
+const cancel=()=>[t('取消','Cancel'),'']
+$('close').onclick=()=>$('modal').close()
+$('settings').onclick=()=>{
+  dialog(t('系统设置','Settings'),'<label class="opt">'+t('界面语言 · Language','Language · 界面语言')+'<select id="language"><option value="zh">简体中文</option><option value="en">English</option></select></label><label class="opt">'+t('单图优先','Prioritize single images')+'<input id="prefer" type="checkbox"></label><p class="hint">'+t('关闭后按提交顺序执行。演示设置仅在当前页面有效。','Turn off to process in submission order. Demo settings last for this page only.')+'</p>',[cancel(),[t('应用','Apply'),'primary',()=>{
+    en=$('language').value==='en';priority=$('prefer').checked;translate()
+  }]])
+  $('language').value=en?'en':'zh';$('prefer').checked=priority
+}
+$('auto').onchange=()=>{if(!auto())$('start').value=serial;draw()}
+$('start').required=true
+$('start').oninput=()=>{if($('start').checkValidity())serial=Number($('start').value);draw()}
+$('detail').onclick=()=>{
+  const fix=batch==='done'&&!repaired
+  const info='<p class="mono">Shooting_3 / IMG_0018.jpg</p><p>'+$('reason').textContent+'</p><p class="hint">INVALID_IMAGE</p>'
+  dialog(t('无法读取原图','Image cannot be read'),info+(fix?'<div class="sample">'+t('演示假设原图已修复。只重扫这一张，保留原编号。','Assume the source was repaired. Rescan only this image and keep its ID.')+'<b>'+output(2,2)+'</b></div>':''),
+    fix?[cancel(),[t('模拟修复并重扫','Simulate repair and rescan'),'primary',()=>{
+      repaired=true;failed=false;record('异常图片已单独补齐','Repaired image saved separately');draw()
+    }]]:[[t('知道了','Close'),'primary']])
+}
+$('run').onclick=()=>dialog(t('发现 16 张已有成图','16 existing outputs found'),
+  '<p>'+t('前两个产品各有 8 张成图。选择将应用于这 16 张，其余 384 张照常检查和处理。','The first two products have 8 outputs each. Your choice applies only to these 16. The other 384 proceed as usual.')+'</p><div class="sample"><small>'+t('已有成图示例','Existing output')+'</small><b>'+output(0,1)+'</b></div><p class="hint">'+t('跳过可保留旧成图。覆盖只替换已确认的成图，不改动原图。','Skip to keep existing outputs. Replace only verified results, never original photos.')+'</p>',
+  [cancel(),[t('覆盖成图','Replace outputs'),'warn',()=>dialog(t('确认覆盖 16 张成图？','Replace 16 outputs?'),'<p>'+t('确认后重新处理这 16 张。演示不会写入磁盘。','Process these 16 images again. This demo never writes to disk.')+'</p>',[cancel(),[t('确认覆盖','Confirm replacement'),'warn',()=>begin(0)]])],[t('跳过已有','Skip existing'),'primary',()=>begin(16)]])
+function begin(skip){
+  batch='running';pos=skipped=skip;failed=false
+  record(skip?'已跳过 16 张已有成图':'已确认重新生成 16 张成图',skip?'Skipped 16 existing outputs':'Reprocessing 16 existing outputs')
+  draw();schedule()
+}
+function schedule(){
+  clearTimeout(timer)
+  if(urgent==='busy'||(batch!=='running'&&urgent!=='queued'))return
+  timer=setTimeout(tick,450)
+}
+function single(){
+  urgent='busy';record('正在处理临时单图','Processing single image');draw()
+  timer=setTimeout(()=>{
+    urgent='finished'
+    record(batch==='running'?'单图已保存，继续原批量':'单图已保存',batch==='running'?'Single saved. Batch resumed.':'Single saved.')
+    draw();schedule()
+  },2300)
+}
+function tick(){
+  if(batch==='running'){
+    pos++
+    if(pos===18)failed=true
+    if(pos===400)batch='done'
+  }
+  if(urgent==='queued'&&(priority||batch!=='running')){single();return}
+  draw();schedule()
+}
+$('rush').onclick=()=>dialog(t('独立处理单图','Single image'),'<div class="sample"><b>STUDIO_081.jpg</b><small>'+t('白底 · 不改变批量素材','White background · Batch materials unchanged')+'</small></div><label class="opt">'+t('使用示例水印','Use sample watermark')+'<input type="checkbox" id="watermark" '+(mark?'checked':'')+'></label><p class="hint">'+$('singleHelp').textContent+'</p>',[cancel(),[t('提交单图','Submit image'),'primary',()=>{
+  mark=$('watermark').checked
+  if(batch==='running'){
+    urgent='queued';record(priority?'单图已加入，等待当前图片完成':'单图等待批量完成',priority?'Queued after current image':'Queued after batch')
+    draw()
+  }else single()
+}]])
+$('fast').onclick=()=>{
+  if(batch!=='running'||urgent==='busy'||urgent==='queued'&&priority)return
+  clearTimeout(timer)
+  pos=399;failed=true;tick()
+}
+$('reset').onclick=()=>{clearTimeout(timer);batch='ready';pos=skipped=0;failed=false;repaired=false;urgent='idle';events=[];serial=1;$('start').value=1;$('auto').checked=true;mark=true;$('list').scrollTop=0;draw()}
+translate()
+</script>
+</body>
+</html>

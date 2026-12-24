@@ -336,3 +336,72 @@ def test_failed_file_write_rolls_back_database(api, settings, monkeypatch):
     with sqlite3.connect(settings.data_dir / "backdropcraft.sqlite3") as connection:
         assert connection.execute("SELECT count(*) FROM resources").fetchone()[0] == 0
         assert connection.execute("SELECT count(*) FROM idempotency").fetchone()[0] == 0
+
+
+def preset_body():
+    return {
+        "name": "浅蓝主图",
+        "globals": {
+            "background": {"kind": "solid", "color": "#DFE9F4"},
+            "logo": None,
+            "watermark": None,
+        },
+        "ratio": "4:3",
+    }
+
+
+def test_presets_persist_replay_and_remove_without_storing_paths(api, settings):
+    from backdropcraft.storage import Store
+
+    _, client = api
+    key = {"Idempotency-Key": str(uuid.uuid4())}
+    payload = preset_body()
+    path = "/api/v1/presets"
+    assert client.post(path, json=payload).status_code == 422
+    saved = client.post(path, json=payload, headers=key).json()
+    assert saved == {**payload, "id": saved["id"]}
+    assert client.post(path, json=payload, headers=key).json() == saved
+    assert client.get(path).json() == Store(settings).presets() == [saved]
+    assert (
+        client.post(path, json=payload, headers={"Idempotency-Key": str(uuid.uuid4())}).status_code
+        == 409
+    )
+    assert client.post(path, json={**payload, "name": "new"}, headers=key).status_code == 409
+    for invalid in ({"output_root": "x"}, {"name": "  "}, {"ratio": "unknown"}):
+        assert client.post(path, json={**payload, **invalid}, headers=key).status_code == 422
+    remove = f"{path}/{saved['id']}/remove"
+    for _ in range(2):
+        assert client.post(remove, headers=key, json={}).status_code == 200
+    assert client.get(path).json() == []
+    assert client.post(path, json=payload, headers=key).json() == saved
+    assert client.get(path).json() == []
+
+
+def test_preset_binds_assets_by_role_only_until_last_reference_removed(api):
+    app, client = api
+    asset = post_file(client, "assets", role="logo").json()["asset_id"]
+    body = preset_body()
+    path = "/api/v1/presets"
+
+    def save():
+        return client.post(path, json=body, headers={"Idempotency-Key": str(uuid.uuid4())})
+
+    body["globals"]["watermark"] = {"asset_id": asset}
+    assert save().status_code == 422
+    body["globals"]["logo"] = body["globals"]["watermark"]
+    body["globals"]["watermark"] = None
+    first = save().json()
+    body["name"] = "方案二"
+    second = save().json()
+    with app.state.store.connect() as conn:
+        conn.execute(
+            "UPDATE resources SET metadata=json_set(metadata,'$.expires_at','2001-01-01T00:00:00Z') WHERE id=?",
+            (asset,),
+        )
+    for item in (first, second):
+        assert client.get("/api/v1/assets/" + asset).json()["expires_at"] is None
+        assert client.post(
+            path + "/" + item["id"] + "/remove", headers={"Idempotency-Key": str(uuid.uuid4())}
+        ).is_success
+    assert save().status_code == 410
+    assert app.state.store.read_resource(asset)

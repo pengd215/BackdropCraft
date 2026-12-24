@@ -15,6 +15,7 @@ class Settings:
     model_dir: Path | None = None
     acknowledge_experimental: bool = False
     frontend_dir: Path | None = None
+    show_model_setup: bool = False
 
     @property
     def origin(self) -> str:

@@ -8,7 +8,7 @@ import os
 import re
 import stat
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -29,6 +29,8 @@ class ScanManifest:
     ignored_non_images: int
     manifest_digest: str
     skipped_links: int = 0
+    inaccessible_paths: list[str] = field(default_factory=list)
+    unowned_folders: list[str] = field(default_factory=list)
 
 
 def _natural_key(name: str) -> tuple:
@@ -48,6 +50,7 @@ def scan_directory(
     root: str | Path,
     max_candidates: int = MAX_CANDIDATES,
     *,
+    product_mode: bool = False,
     on_progress: Callable[[dict], None] | None = None,
 ) -> ScanManifest:
     """Metadata is not an atomic snapshot; executors must revalidate before use."""
@@ -68,6 +71,10 @@ def scan_directory(
     if root_info is None or not stat.S_ISDIR(root_info.st_mode):
         raise AppError("UNSAFE_PATH", "扫描根路径必须是已存在的本机目录。", 422)
 
+    inaccessible = []
+    unowned = []
+    if product_mode and root_path.name == "产品成图":
+        raise AppError("UNSAFE_PATH", "请选择产品总目录，不能直接扫描成图目录。")
     items: list[dict] = []
     directories: list[dict] = []
     parent_indices: list[int | None] = []
@@ -83,6 +90,17 @@ def scan_directory(
 
     def sort_key(path: Path) -> tuple:
         return _natural_key(path.name), path.relative_to(root_path).as_posix()
+
+    def readable_entries(directory):
+        try:
+            iterator = os.scandir(directory)
+        except PermissionError:
+            if not product_mode or directory == root_path:
+                raise
+            inaccessible.append(directory.relative_to(root_path).as_posix())
+            return
+        with iterator as entries:
+            yield from entries
 
     try:
         while stack:
@@ -125,31 +143,43 @@ def scan_directory(
             child_directories: list[Path] = []
 
             # Close iterators before descending to keep the number of handles bounded.
-            with os.scandir(directory) as entries:
-                for entry in entries:
-                    entry_count += 1
-                    if entry_count > MAX_ENTRIES:
-                        raise AppError("SCAN_LIMIT_EXCEEDED", "扫描条目数超过安全上限。", 422)
-                    path = directory / entry.name
-                    # Do not use cached DirEntry.stat/is_file/is_dir results.
+            for entry in readable_entries(directory):
+                entry_count += 1
+                if entry_count > MAX_ENTRIES:
+                    raise AppError("SCAN_LIMIT_EXCEEDED", "扫描条目数超过安全上限。", 422)
+                path = directory / entry.name
+                # Do not use cached DirEntry.stat/is_file/is_dir results.
+                try:
                     entry_info = path.lstat()
-                    if _is_link(entry_info):
-                        skipped_links += 1
-                    elif stat.S_ISDIR(entry_info.st_mode):
-                        directory_count += 1
-                        if directory_count > MAX_DIRECTORIES:
-                            raise AppError("SCAN_LIMIT_EXCEEDED", "扫描目录数超过安全上限。", 422)
-                        child_directories.append(path)
-                    elif (
-                        stat.S_ISREG(entry_info.st_mode)
-                        and path.suffix.casefold() in IMAGE_EXTENSIONS
-                    ):
-                        candidate_count += 1
-                        if candidate_count > max_candidates:
-                            raise AppError("SCAN_LIMIT_EXCEEDED", "候选图片数超过扫描上限。", 422)
-                        image_paths.append(path)
-                    else:
-                        ignored_non_images += 1
+                except PermissionError:
+                    if not product_mode:
+                        raise
+                    inaccessible.append(path.relative_to(root_path).as_posix())
+                    continue
+                if _is_link(entry_info):
+                    skipped_links += 1
+                elif stat.S_ISDIR(entry_info.st_mode):
+                    if path.name == "产品成图":
+                        from .products import managed
+
+                        if managed(path):
+                            continue
+                        if product_mode:
+                            unowned.append(path.relative_to(root_path).as_posix())
+                            continue
+                    directory_count += 1
+                    if directory_count > MAX_DIRECTORIES:
+                        raise AppError("SCAN_LIMIT_EXCEEDED", "扫描目录数超过安全上限。", 422)
+                    child_directories.append(path)
+                elif (
+                    stat.S_ISREG(entry_info.st_mode) and path.suffix.casefold() in IMAGE_EXTENSIONS
+                ):
+                    candidate_count += 1
+                    if candidate_count > max_candidates:
+                        raise AppError("SCAN_LIMIT_EXCEEDED", "候选图片数超过扫描上限。", 422)
+                    image_paths.append(path)
+                else:
+                    ignored_non_images += 1
 
             # A directory/ancestor replaced during enumeration invalidates it.
             final_directory_info = _check_ancestors(directory)
@@ -213,10 +243,15 @@ def scan_directory(
             ]
         )
 
+    for denied_path in sorted(inaccessible):
+        add_digest(["inaccessible", denied_path])
+
     return ScanManifest(
         items=items,
         directories=directories,
         ignored_non_images=ignored_non_images,
         manifest_digest=digest.hexdigest(),
         skipped_links=skipped_links,
+        unowned_folders=unowned,
+        inaccessible_paths=sorted(inaccessible),
     )

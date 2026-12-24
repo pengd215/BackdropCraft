@@ -46,23 +46,13 @@ def runtime(monkeypatch):
                 raise state.failure
             return [state.prediction]
 
-    class Base:
-        def __init__(self, *args, **kwargs):
-            pytest.fail("downloading constructor must not be used")
-
-        def normalize(self, image, mean, std, size):
-            assert mean == (0.485, 0.456, 0.406)
-            assert std == (0.229, 0.224, 0.225)
-            assert size == (320, 320)
-            return {"input": np.zeros((1, 3, 320, 320), dtype=np.float32)}
-
     ort = SimpleNamespace(
         InferenceSession=Inner,
         SessionOptions=SimpleNamespace,
         ExecutionMode=SimpleNamespace(ORT_SEQUENTIAL="sequential"),
         __version__="test-ort",
     )
-    monkeypatch.setattr(inference, "_dependencies", lambda: (np, ort, Base))
+    monkeypatch.setattr(inference, "_dependencies", lambda: (np, ort))
     monkeypatch.setattr(inference, "version", lambda _: "2.0.89")
     return state
 
@@ -160,13 +150,13 @@ def test_wrong_runtime_never_falls_back(model_dir, runtime, monkeypatch, kind):
     elif kind == "shape":
         runtime.shape = [1, 3, 1024, 1024]
     else:
-        np, ort, base = inference._dependencies()
+        np, ort = inference._dependencies()
 
         def failed(*args, **kwargs):
             raise RuntimeError("invalid model")
 
         ort.InferenceSession = failed
-        monkeypatch.setattr(inference, "_dependencies", lambda: (np, ort, base))
+        monkeypatch.setattr(inference, "_dependencies", lambda: (np, ort))
     session = inference.CutoutSession(model_dir, "u2netp")
     with pytest.raises(AppError) as caught:
         session.cutout(Image.new("RGBA", (30, 40)))
@@ -193,6 +183,30 @@ def test_rembg_normalization_black_input_is_finite():
     assert tensor.shape == (1, 3, 320, 320)
     assert tensor.dtype == np.float32
     assert np.isfinite(tensor).all()
+
+
+@pytest.mark.parametrize("kind", ["black", "dark", "random", "transparent"])
+def test_input_tensor_is_identical_to_reference(kind):
+    np = pytest.importorskip("numpy")
+    base = pytest.importorskip("rembg.sessions.base").BaseSession
+    ref = SimpleNamespace(
+        inner_session=SimpleNamespace(get_inputs=lambda: [SimpleNamespace(name="input")])
+    )
+    pixels = np.random.default_rng(42).integers(0, 256, (237, 431, 4), dtype=np.uint8)
+    if kind == "black":
+        pixels[:, :, :3] = 0
+    if kind == "dark":
+        pixels[:, :, :3] //= 9
+    if kind == "transparent":
+        pixels[:, :, 3] = 0
+    spec = models.model_spec("u2netp")
+    with Image.fromarray(pixels) as image:
+        expected = base.normalize(
+            ref, image, tuple(spec["normalize_mean"]), tuple(spec["normalize_std"]), (320, 320)
+        )["input"]
+        actual = inference._input_tensor(np, image, spec)
+        assert actual.flags.c_contiguous and actual.dtype == np.float32
+        np.testing.assert_array_equal(actual, expected)
 
 
 def test_rembg_version_must_match_adapter(monkeypatch):

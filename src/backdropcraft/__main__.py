@@ -80,8 +80,13 @@ def tray_requested(args, *, frozen: bool, arguments: list[str]) -> bool:
     return bool(args.tray or args.autostart or args.desktop or (frozen and not arguments))
 
 
-def make_workbench_opener(app, settings: Settings):
+def make_workbench_opener(app, settings: Settings, state=None):
     def open_workbench() -> None:
+        if state and state.get("window"):
+            state["window"].open(
+                lambda: f"{settings.origin}/#bootstrap={app.state.sessions.issue_bootstrap()}"
+            )
+            return
         token = app.state.sessions.issue_bootstrap()
         url = f"{settings.origin}/#bootstrap={token}"
         print(f"已重新签发一次性启动凭据（5 分钟有效）：{url}", flush=True)
@@ -101,8 +106,13 @@ def start_resident(server, settings: Settings, open_workbench, state: dict) -> N
         print("单实例唤起不可用；再次启动会提示已有服务运行。", flush=True)
 
     def status_text() -> str:
-        if settings.model_selection:
-            return f"模型：{settings.model_selection} · 运行中"
+        selection = (
+            state["runtime"].store.settings.model_selection
+            if "runtime" in state
+            else settings.model_selection
+        )
+        if selection:
+            return f"模型：{selection} · 运行中"
         return "运行中 · 未启用模型（仅查看历史）"
 
     icon = tray.TrayIcon(
@@ -119,7 +129,7 @@ def start_resident(server, settings: Settings, open_workbench, state: dict) -> N
 
 
 def stop_resident(state: dict) -> None:
-    for key in ("tray", "control"):
+    for key in ("window", "tray", "control"):
         component = state.pop(key, None)
         if component is not None:
             try:
@@ -131,7 +141,7 @@ def stop_resident(state: dict) -> None:
 def main(argv: list[str] | None = None) -> None:
     arguments = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(
-        description="BackdropCraft 本机预览包（Apache-2.0，非签名安装器）"
+        description="BackdropCraft 本机预览包（GPL-3.0-only，非签名安装器）"
     )
     parser.add_argument("--port", type=int, default=0, help="回环端口，0 表示自动分配")
     parser.add_argument(
@@ -150,7 +160,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--frontend-dir", type=Path, help="已构建的前端 dist 目录")
     parser.add_argument("--open-browser", action="store_true", help="健康就绪后打开一次性启动链接")
-    parser.add_argument("--desktop", action="store_true", help="显示本地模型选择/实验确认启动页")
+    parser.add_argument("--desktop", action="store_true", help="在工作台进行首次模型设置")
     parser.add_argument(
         "--choose-on-startup", action="store_true", help="忽略已记住的本机模型选择，重新询问"
     )
@@ -209,10 +219,12 @@ def main(argv: list[str] | None = None) -> None:
             model_dir=(args.model_dir or args.data_dir / "models").absolute(),
             acknowledge_experimental=args.acknowledge_experimental,
             frontend_dir=frontend,
+            show_model_setup=getattr(args, "show_model_setup", False),
         )
         try:
             app = create_app(settings)
-            open_workbench = make_workbench_opener(app, settings)
+            state: dict = {}
+            open_workbench = make_workbench_opener(app, settings, state)
             if tray_wanted:
                 from backdropcraft import logs
 
@@ -221,7 +233,7 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"运行日志：{log_path}", flush=True)
             token = app.state.sessions.issue_bootstrap()
             url = f"{settings.origin}/#bootstrap={token}"
-            print("BackdropCraft 本机预览包（非签名安装器，Apache-2.0）", flush=True)
+            print("BackdropCraft 本机预览包（非签名安装器，GPL-3.0-only）", flush=True)
             print(f"本机 API：{settings.origin}/api/v1", flush=True)
             print(f"一次性启动凭据（5 分钟有效，仅在本机使用）：{url}", flush=True)
             print("请在浏览器打开一次性启动链接；请勿分享启动凭据。", flush=True)
@@ -253,15 +265,32 @@ def main(argv: list[str] | None = None) -> None:
                 ws="none",
                 lifespan="on",
             )
-            state: dict = {}
             server = uvicorn.Server(config)
             if args.open_browser or tray_wanted:
 
                 def on_ready() -> None:
+                    from backdropcraft.window import WorkbenchWindow, window_executable
+
+                    host = (
+                        window_executable()
+                        if tray_wanted and "--open-browser" not in arguments
+                        else None
+                    )
+                    if host:
+                        state["window"] = WorkbenchWindow(
+                            host,
+                            settings.data_dir,
+                            lambda: setattr(server, "should_exit", True),
+                            lambda link: open_ready_browser(settings.origin, link),
+                        )
                     if tray_wanted:
+                        state["runtime"] = app.state.runtime
                         start_resident(server, settings, open_workbench, state)
                     if args.open_browser:
-                        open_ready_browser(settings.origin, url)
+                        if host:
+                            state["window"].open(url)
+                        else:
+                            open_ready_browser(settings.origin, url)
 
                 server = ReadyServer(config, on_ready)
             try:

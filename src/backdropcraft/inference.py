@@ -12,14 +12,26 @@ def _dependencies():
     try:
         import numpy as np
         import onnxruntime as ort
-        from rembg.sessions.base import BaseSession
     except (ImportError, OSError) as error:
         raise AppError(
             "MODEL_DEPENDENCIES_UNAVAILABLE", "推理依赖无法加载，请安装已验证的 CPU 推理依赖。", 503
         ) from error
     if version("rembg") != "2.0.89":
         raise AppError("MODEL_RUNTIME_MISMATCH", "rembg 版本与已验证的适配器不符。", 503)
-    return np, ort, BaseSession
+    return np, ort
+
+
+def _input_tensor(np, image, model):
+    """Match the pinned U2Net RGB preprocessing without importing matting/JIT modules."""
+    with (
+        image.convert("RGB") as rgb,
+        rgb.resize(tuple(model["input_size"]), Image.Resampling.LANCZOS) as resized,
+    ):
+        rgb_values = np.asarray(resized, dtype=np.float64)
+    rgb_values /= max(float(rgb_values.max()), 1e-6)
+    rgb_values -= model["normalize_mean"]
+    rgb_values /= model["normalize_std"]
+    return np.ascontiguousarray(rgb_values.transpose(2, 0, 1)[None], dtype=np.float32)
 
 
 class CutoutSession:
@@ -33,7 +45,7 @@ class CutoutSession:
 
     def _load(self, content: bytes):
         started = time.perf_counter()
-        np, ort, base = _dependencies()
+        np, ort = _dependencies()
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         options.inter_op_num_threads = 1
@@ -42,20 +54,14 @@ class CutoutSession:
         selection = self.selection
         input_shape = list(self.model["input_shape"])
 
-        class LocalSession(base):
-            def __init__(self):
-                self.model_name = selection
-                # Bypass rembg's downloading constructor and load the verified buffer only.
-                self.inner_session = ort.InferenceSession(
-                    content, sess_options=options, providers=["CPUExecutionProvider"]
-                )
-
         try:
-            session = LocalSession()
-            providers = session.inner_session.get_providers()
+            session = ort.InferenceSession(
+                content, sess_options=options, providers=["CPUExecutionProvider"]
+            )
+            providers = session.get_providers()
             if providers != ["CPUExecutionProvider"]:
                 raise AppError("MODEL_RUNTIME_MISMATCH", "实验推理必须仅使用 CPU 执行器。", 503)
-            inputs = session.inner_session.get_inputs()
+            inputs = session.get_inputs()
             if len(inputs) != 1 or inputs[0].shape != input_shape:
                 raise AppError(
                     "MODEL_RUNTIME_MISMATCH",
@@ -69,6 +75,7 @@ class CutoutSession:
                 "MODEL_LOAD_FAILED", "本地模型加载失败，不会下载或回退到其他模型。", 503
             ) from error
         self._np = np
+        self._input_name = inputs[0].name
         self._session = session
         self.runtime_details = {
             "providers": providers,
@@ -93,13 +100,8 @@ class CutoutSession:
         np = self._np
         started = time.perf_counter()
         try:
-            tensor = self._session.normalize(
-                image,
-                tuple(self.model["normalize_mean"]),
-                tuple(self.model["normalize_std"]),
-                tuple(self.model["input_size"]),
-            )
-            outputs = self._session.inner_session.run(None, tensor)
+            tensor = _input_tensor(np, image, self.model)
+            outputs = self._session.run(None, {self._input_name: tensor})
             if not outputs or outputs[0].shape != tuple(self.model["output_shape"]):
                 raise AppError("MODEL_OUTPUT_INVALID", "模型输出尺寸异常，未生成成品。", 500)
             prediction = outputs[0][0, 0]

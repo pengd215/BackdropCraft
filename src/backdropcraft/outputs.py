@@ -232,6 +232,7 @@ def write_png_no_replace(
     operation_id: str,
     record_intent: Callable[[dict], None],
     record_committed: Callable[[dict], None],
+    replace_verified: dict | None = None,
 ) -> dict:
     if not isinstance(operation_id, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", operation_id):
         raise AppError("VALIDATION_ERROR", "operation_id 必须是 32 位 UUID hex。", 422)
@@ -247,12 +248,25 @@ def write_png_no_replace(
     created = False
     linked = False
     link_attempted = False
+
+    def check_target():
+        if replace_verified is None:
+            _reject_target(target, context)
+        else:
+            from .products import file_matches
+
+            if not file_matches(target, replace_verified):
+                raise _error("OUTPUT_CONFLICT", context)
+
     try:
         target = _local_path(target)
         context["target_path"] = str(target)
         _check_local_path(target.parent)
-        _reject_target(target, context)
+        if replace_verified is None:
+            check_target()
         _check_local_path(target)
+        if replace_verified is not None:
+            check_target()
         if target.suffix.lower() != ".png":
             raise AppError("VALIDATION_ERROR", "输出目标必须使用 PNG 扩展名。", 422)
         directories = _prepare_directories(target.parent, context)
@@ -262,7 +276,7 @@ def write_png_no_replace(
         temp = target.with_name(f".backdropcraft-{operation_id}.tmp")
         context["temp_path"] = str(temp)
         _check_directories(directories, context)
-        _reject_target(target, context)
+        check_target()
         if _lstat(temp) is not None:
             raise _error("OUTPUT_TEMP_CONFLICT", context)
         try:
@@ -291,11 +305,22 @@ def write_png_no_replace(
             raise _error("OUTPUT_INTENT_UNRECORDED", context, exc) from exc
         _inspect_png(temp, identity, size, directories, context, expected=context)
         _check_directories(directories, context)
-        _reject_target(target, context)
+        check_target()
         _owned_info(temp, identity, directories, context)
         link_attempted = True
         try:
-            os.link(temp, target, follow_symlinks=False)
+            if replace_verified is None:
+                os.link(temp, target, follow_symlinks=False)
+            else:
+                # Keep the old inode available to historical downloads. A failed
+                # replacement leaves the original in place, never unlinks it first.
+                backup = target.with_name(f".backdropcraft-{operation_id}.bak")
+                os.link(target, backup, follow_symlinks=False)
+                _owned_info(backup, replace_verified["target_identity"], directories, context)
+                check_target()
+                _owned_info(temp, identity, directories, context)
+                os.replace(temp, target)
+                context["previous_path"] = str(backup)
         except (OSError, NotImplementedError) as exc:
             linked = _may_have_linked(target, identity, directories, context)
             if isinstance(exc, FileExistsError) or getattr(exc, "winerror", None) in {80, 183}:

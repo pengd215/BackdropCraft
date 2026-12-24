@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+import sys
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
@@ -16,13 +17,16 @@ from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, R
 
 from .capabilities import capabilities
 from .config import Settings
+from .desktop import desktop_directory
 from .errors import AppError
 from .media import registered_media
+from .model_setup import ModelSetup
 from .paths import checked_local_path
-from .plan_models import PlanRequest, ScanRequest
+from .plan_models import GlobalMaterials, PlanRequest, ScanRequest
 from .preparation import PreparationService
 from .security import COOKIE_NAME, Sessions
 from .storage import Store, read_import
+from .updates import TAG, Updates
 from .worker import InstanceLock, WorkerRuntime
 
 logger = logging.getLogger(__name__)
@@ -162,12 +166,43 @@ class Exchange(StrictModel):
     bootstrap_token: Annotated[str, Field(min_length=1, max_length=256)]
 
 
+class UpdatePreferences(StrictModel):
+    automatic: bool
+    skipped: Annotated[str, Field(pattern=TAG)] | None
+
+
+class Preferences(StrictModel):
+    language: Literal["zh-CN", "en"]
+    single_priority: bool
+
+
+class ModelChoice(StrictModel):
+    selection: Literal["u2net", "u2netp"] | None
+    directory: Annotated[str, Field(min_length=1, max_length=4096)] | None = None
+    acknowledge_experimental: bool = False
+    download: bool = False
+
+
+class MaterialPreset(StrictModel):
+    name: Annotated[str, Field(min_length=1, max_length=40)]
+    globals: GlobalMaterials
+    ratio: Literal["original", "4:3"]
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value):
+        if not value.strip():
+            raise ValueError("请填写方案名称。")
+        return value.strip()
+
+
 class AssetImport(StrictModel):
     role: Literal["background", "logo", "watermark"]
     path: Annotated[str, Field(min_length=1, max_length=4096)]
 
 
 class JobRequest(StrictModel):
+    existing_action: Literal["skip", "replace"] | None = None
     plan_id: Annotated[str, Field(min_length=1, max_length=128)]
     expected_plan_revision: Annotated[int, Field(ge=1)]
     acknowledge_warning_ids: Annotated[list[str], Field(max_length=10000)]
@@ -220,9 +255,12 @@ def create_app(settings: Settings) -> FastAPI:
             lease = await run_in_threadpool(InstanceLock, settings.data_dir)
             stack.push_async_callback(run_in_threadpool, lease.close)
             app.state.store = await run_in_threadpool(Store, settings)
+            app.state.updates = Updates(app.state.store)
             app.state.runtime = await run_in_threadpool(WorkerRuntime, app.state.store)
             stack.push_async_callback(run_in_threadpool, app.state.runtime.close)
             app.state.jobs = app.state.runtime.jobs
+            app.state.models = ModelSetup(app.state.runtime)
+            stack.push_async_callback(run_in_threadpool, app.state.models.close)
             app.state.preparation = await run_in_threadpool(
                 PreparationService, app.state.store, app.state.runtime.snapshot
             )
@@ -294,10 +332,88 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.get(f"{API}/capabilities")
     def get_capabilities():
-        return capabilities(settings, app.state.runtime.snapshot())
+        return {
+            **capabilities(settings, app.state.runtime.snapshot()),
+            "model_setup": app.state.models.snapshot(),
+            "folder_picker": sys.platform == "win32",
+            "desktop_directory": desktop_directory(),
+        }
+
+    @app.get(f"{API}/models")
+    def list_models(directory: str | None = None):
+        return app.state.models.catalog(directory)
+
+    @app.post(f"{API}/models/browse", status_code=202)
+    def browse_models(request: Request):
+        key = request.state.idempotency_key
+        app.state.models.submit(key, None)
+        return {"operation": key}
+
+    @app.post(f"{API}/models/choice", status_code=202)
+    def choose_model(payload: ModelChoice, request: Request):
+        key = request.state.idempotency_key
+        app.state.models.submit(key, payload)
+        return {"operation": key}
+
+    @app.post(f"{API}/models/{{operation}}/cancel")
+    def cancel_download(operation: str):
+        app.state.models.cancel(operation)
+        return {"operation": operation}
 
     def operation_scope(request: Request) -> str:
         return f"{request.method}:{request.url.path}:{request.state.idempotency_key}"
+
+    @app.get(f"{API}/updates")
+    def updates():
+        return app.state.updates.snapshot()
+
+    @app.get(f"{API}/updates/check")
+    def check_updates(automatic: bool = False):
+        return app.state.updates.check(automatic)
+
+    @app.post(f"{API}/updates/preferences")
+    def save_update_preferences(payload: UpdatePreferences, request: Request):
+        status, data, replayed = app.state.updates.save(
+            payload.model_dump(), operation_scope(request)
+        )
+        return JSONResponse(
+            data,
+            status_code=status,
+            headers={"Idempotency-Replayed": "true"} if replayed else {},
+        )
+
+    @app.get(f"{API}/preferences")
+    def get_preferences():
+        return app.state.jobs.preferences()
+
+    @app.post(f"{API}/preferences")
+    def save_preferences(payload: Preferences, request: Request):
+        status, data, replayed = app.state.jobs.save_preferences(
+            payload.model_dump(), operation_scope(request)
+        )
+        return JSONResponse(
+            data,
+            status_code=status,
+            headers={"Idempotency-Replayed": "true"} if replayed else {},
+        )
+
+    @app.post(f"{API}/folders/{{purpose}}/browse", status_code=202)
+    def browse_folder(purpose: Literal["input", "output"], request: Request):
+        key = request.state.idempotency_key
+        app.state.models.submit(key, purpose)
+        return {"operation": key}
+
+    @app.get(f"{API}/presets")
+    def list_presets():
+        return app.state.store.presets()
+
+    @app.post(f"{API}/presets")
+    def save_preset(payload: MaterialPreset, request: Request):
+        return app.state.store.presets(operation_scope(request), payload.model_dump())
+
+    @app.post(f"{API}/presets/{{preset_id}}/remove")
+    def remove_preset(preset_id: str, request: Request):
+        return app.state.store.presets(operation_scope(request), remove=preset_id)
 
     async def accept_file(request: Request, is_asset: bool):
         if (
@@ -459,6 +575,7 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post(f"{API}/jobs")
     async def create_job(payload: JobRequest, request: Request):
         status, metadata, replayed = await run_in_threadpool(
+            app.state.models.job_command,
             app.state.jobs.submit,
             payload.model_dump(),
             operation_scope(request),
@@ -479,6 +596,10 @@ def create_app(settings: Settings) -> FastAPI:
     @app.get(f"{API}/jobs/{{job_id}}")
     def get_job(job_id: str):
         return app.state.jobs.get(job_id)
+
+    @app.get(f"{API}/jobs/{{job_id}}/items/{{item_id}}/repair")
+    def repair_template(job_id: str, item_id: str, request: Request):
+        return request.app.state.jobs.repair_template(job_id, item_id)
 
     @app.get(f"{API}/jobs/{{job_id}}/items")
     def job_items(job_id: str, request: Request):
@@ -504,7 +625,11 @@ def create_app(settings: Settings) -> FastAPI:
 
     async def job_command(command, job_id, payload, request):
         status, metadata, replayed = await run_in_threadpool(
-            command, job_id, payload.model_dump(), operation_scope(request)
+            app.state.models.job_command,
+            command,
+            job_id,
+            payload.model_dump(),
+            operation_scope(request),
         )
         app.state.runtime.notify()
         return JSONResponse(
@@ -528,7 +653,10 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post(f"{API}/queue/confirm-recovery")
     async def confirm_recovery(payload: RecoveryRequest, request: Request):
         status, metadata, replayed = await run_in_threadpool(
-            app.state.jobs.confirm_recovery, payload.model_dump(), operation_scope(request)
+            app.state.models.job_command,
+            app.state.jobs.confirm_recovery,
+            payload.model_dump(),
+            operation_scope(request),
         )
         app.state.runtime.notify()
         return JSONResponse(

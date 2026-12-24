@@ -12,7 +12,9 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as daytime
 from pathlib import Path, PurePosixPath
 
+from . import products
 from .capabilities import capabilities
+from .desktop import desktop_name
 from .errors import AppError
 from .materials import validate_relative_path
 from .outputs import _check_directories, _prepare_directories
@@ -41,7 +43,13 @@ JOB_STATES = ACTIVE | {
     "interrupted",
 }
 STAGES = ("reading", "removing_background", "compositing", "saving")
-MEDIA_KINDS = {"input_thumbnail", "output_thumbnail", "output_preview", "output_content"}
+MEDIA_KINDS = {
+    "input_thumbnail",
+    "input_preview",
+    "output_thumbnail",
+    "output_preview",
+    "output_content",
+}
 
 
 def _dump(value):
@@ -223,6 +231,37 @@ class JobService:
         )
         return state
 
+    @staticmethod
+    def _preferences(connection):
+        row = connection.execute(
+            "SELECT value FROM application_metadata WHERE key = 'preferences'"
+        ).fetchone()
+        return json.loads(row["value"]) if row else {"language": "zh-CN", "single_priority": True}
+
+    def preferences(self):
+        with self._transaction() as connection:
+            return self._preferences(connection)
+
+    def save_preferences(self, payload, scope):
+        fingerprint = _fingerprint(payload)
+        with self._transaction(True) as connection:
+            replay = self.store.replay(connection, scope, fingerprint)
+            if replay:
+                return replay
+            previous = self._preferences(connection)
+            connection.execute(
+                "INSERT OR REPLACE INTO application_metadata VALUES ('preferences', ?)",
+                (_dump(payload),),
+            )
+            if payload["single_priority"] != previous["single_priority"]:
+                # A recovery confirmation must describe the current dispatch order.
+                self._bump_queue(connection)
+            connection.execute(
+                "INSERT INTO idempotency VALUES (?, ?, 200, ?)",
+                (scope, fingerprint, _dump(payload)),
+            )
+            return 200, payload, False
+
     def _touch(self, connection, job_id, **changes):
         metadata = json.loads(self._row(connection, "jobs", job_id)["metadata"])
         metadata.update(changes, revision=metadata["revision"] + 1, updated_at=_now())
@@ -238,6 +277,20 @@ class JobService:
     @staticmethod
     def _run_rows(connection):
         return connection.execute("SELECT * FROM job_runs ORDER BY sequence").fetchall()
+
+    def _waiting_runs(self, connection):
+        """Keep submission sequence immutable. Display and claim in the same priority order."""
+        priority = self._preferences(connection)["single_priority"]
+        return connection.execute(
+            """
+            SELECT r.id, r.job_id
+            FROM job_runs AS r JOIN jobs AS j ON j.id = r.job_id
+            WHERE json_extract(r.metadata, '$.status') = 'queued'
+            ORDER BY CASE WHEN ? AND json_extract(j.metadata, '$.type') = 'single'
+                          THEN 0 ELSE 1 END, r.sequence
+            """,
+            (priority,),
+        )
 
     def _current_run(self, connection, job_id):
         row = connection.execute(
@@ -273,10 +326,10 @@ class JobService:
         result["queue_sequence"] = row["sequence"]
         result["queue_position"] = None
         if run["status"] == "queued":
-            result["queue_position"] = sum(
-                other["sequence"] <= row["sequence"]
-                and json.loads(other["metadata"])["status"] == "queued"
-                for other in self._run_rows(connection)
+            result["queue_position"] = next(
+                position
+                for position, waiting in enumerate(self._waiting_runs(connection), start=1)
+                if waiting["id"] == row["id"]
             )
         if items is None:
             items = [
@@ -294,6 +347,8 @@ class JobService:
     def _job_view(self, connection, row):
         job = json.loads(row["metadata"])
         items = [json.loads(item["metadata"]) for item in self._item_rows(connection, row["id"])]
+        if job.get("product_mode"):
+            job["product_groups"] = products.product_summary(items)
         counts = _counts(items)
         settled = counts["succeeded"] + counts["failed"] + counts["skipped"]
         run_row, _ = self._current_run(connection, row["id"])
@@ -309,6 +364,17 @@ class JobService:
             else 0
         )
         job.update(
+            display_name=Path(job["input_root"]).name
+            if job.get("input_root")
+            else items[0]["relative_path"],
+            thumbnail_media_id=next(
+                (
+                    item["output"]["thumbnail_media_id"]
+                    for item in items
+                    if item.get("output") and item["output"].get("thumbnail_media_id")
+                ),
+                None,
+            ),
             snapshot=json.loads(row["context"])["snapshot"],
             counts=counts,
             progress={
@@ -352,7 +418,11 @@ class JobService:
             scan = json.loads(scan_row["result"])
             input_root = json.loads(scan_row["metadata"])["input_root"]
             try:
-                current = scan_directory(input_root)
+                if request.get("product_mode"):
+                    products.validate_product_manifest(connection, scan_row, items)
+                    current = scan_directory(input_root, product_mode=True)
+                else:
+                    current = scan_directory(input_root)
             except (AppError, OSError):
                 raise AppError("SCAN_STALE", "来源目录无法完整复核，请重新扫描。", 409) from None
             fields = ("relative_path", "sequence", "bytes", "modified_at")
@@ -394,7 +464,13 @@ class JobService:
                 raise AppError("PLAN_STALE", "冻结计划含有不安全的相对路径。", 409) from None
             if item["relative_path"] == "." or item["sequence"] != sequence:
                 raise AppError("PLAN_STALE", "冻结图片顺序或目标不一致。", 409)
-            if item["output_relative_path"] != _output_relative_path(item["relative_path"]):
+            expected = _output_relative_path(item["relative_path"])
+            if source["kind"] == "single" and "desktop_index" in item:
+                try:
+                    expected = desktop_name(item["relative_path"], item["desktop_index"])
+                except ValueError:
+                    raise AppError("PLAN_STALE", "成图编号无效，请重新检查。", 409) from None
+            if not request.get("product_mode") and item["output_relative_path"] != expected:
                 raise AppError("PLAN_STALE", "成品命名规则已更新，请重新检查配置后再提交。", 409)
         hashes = {asset["asset_id"]: asset["content_sha256"] for asset in snapshot["assets"]}
         required = {asset_id for asset_id, _ in _asset_references(request)}
@@ -503,31 +579,46 @@ class JobService:
                 raise AppError("PLAN_STALE", "处理能力或流水线已改变，请重新预检。", 409)
             input_root = self._validate_frozen(connection, plan, context, result)
             destination = checked_local_path(request["output_root"], must_exist=False)
-            if input_root is not None:
-                validate_roots(input_root, destination)
-            targets = [
-                destination.joinpath(*PurePosixPath(item["output_relative_path"]).parts)
-                for item in result["items"]
-            ]
-            self._check_reservations(connection, [_path_key(target) for target in targets])
-            directory_identities = {}
-            try:
-                for target in targets:
+            product_mode = request.get("product_mode", False)
+            skipped, replacements = set(), {}
+            if product_mode:
+                products.require_root(input_root, destination)
+                skipped, replacements = products.submission_targets(
+                    connection, destination, result["items"], payload.get("existing_action")
+                )
+                directory_identities = {}
+                targets = [
+                    destination / i["output_relative_path"]
+                    for i in result["items"]
+                    if i["sequence"] not in skipped
+                ]
+                self._check_reservations(connection, [_path_key(t) for t in targets], replacements)
+            else:
+                if input_root is not None:
+                    validate_roots(input_root, destination)
+                targets = [
+                    destination.joinpath(*PurePosixPath(item["output_relative_path"]).parts)
+                    for item in result["items"]
+                ]
+                self._check_reservations(connection, [_path_key(target) for target in targets])
+                directory_identities = {}
+                try:
+                    for target in targets:
+                        _check_directories(directory_identities, {})
+                        checked_local_path(target, must_exist=False)
+                        if target.exists():
+                            raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
+                        _writable_directory(target.parent)
+                        directory_identities.update(_prepare_directories(target.parent, {}))
                     _check_directories(directory_identities, {})
-                    checked_local_path(target, must_exist=False)
-                    if target.exists():
+                    keys = [_path_key(target) for target in targets]
+                    self._check_reservations(connection, keys)
+                    if any(target.exists() for target in targets):
                         raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
-                    _writable_directory(target.parent)
-                    directory_identities.update(_prepare_directories(target.parent, {}))
-                _check_directories(directory_identities, {})
-                keys = [_path_key(target) for target in targets]
-                self._check_reservations(connection, keys)
-                if any(target.exists() for target in targets):
-                    raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
-            except OSError:
-                raise AppError("OUTPUT_UNWRITABLE", "无法安全创建输出目录。", 409) from None
-            except AppError as error:
-                raise AppError(error.code, error.message, error.status) from None
+                except OSError:
+                    raise AppError("OUTPUT_UNWRITABLE", "无法安全创建输出目录。", 409) from None
+                except AppError as error:
+                    raise AppError(error.code, error.message, error.status) from None
         # Filesystem validation must not hold SQLite's single writer while inference is running.
         with self._transaction(True) as connection:
             replay = self.store.replay(connection, scope, fingerprint)
@@ -555,8 +646,21 @@ class JobService:
                 raise AppError("REVISION_CONFLICT", "计划状态已改变，请重新预检。", 409)
             _check_directories(directory_identities, {})
             keys = [_path_key(target) for target in targets]
+            if product_mode:
+                scan_row = self._row(connection, "preparations", request["source"]["scan_id"])
+                products.validate_product_manifest(
+                    connection, scan_row, result["items"], commit=True
+                )
+                products.release_replacements(connection, replacements)
+                context["product_scan"] = {
+                    k: json.loads(scan_row["metadata"])[k] for k in ("auto_number", "start_number")
+                }
+                context["existing_action"] = payload.get("existing_action")
             self._check_reservations(connection, keys, release=True)
-            if any(target.exists() for target in targets):
+            if any(
+                target.exists() and key not in replacements.values()
+                for target, key in zip(targets, keys)
+            ):
                 raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
             job_id, run_id, now = identifier("job"), identifier("run"), _now()
             context.update(
@@ -568,6 +672,7 @@ class JobService:
             job = {
                 "job_id": job_id,
                 "type": request["source"]["kind"],
+                **({"product_mode": True} if product_mode else {}),
                 "status": "queued",
                 "revision": 1,
                 "plan_id": plan["plan_id"],
@@ -581,7 +686,8 @@ class JobService:
                 "INSERT INTO jobs VALUES (?, ?, ?)", (job_id, _dump(job), _dump(context))
             )
             item_ids = []
-            for frozen, key in zip(result["items"], keys):
+            target_keys = iter(keys)
+            for frozen in result["items"]:
                 item_id = identifier("itm")
                 item_ids.append(item_id)
                 item = {
@@ -603,13 +709,25 @@ class JobService:
                     "error": None,
                     "_pending_reason": None,
                 }
+                if product_mode:
+                    item.update(
+                        product_path=frozen["product_path"], product_number=frozen["product_number"]
+                    )
+                if frozen["sequence"] in skipped:
+                    item.update(
+                        status="skipped",
+                        last_finished_result="skipped",
+                        skip_reason=frozen["existing"],
+                    )
                 connection.execute(
                     "INSERT INTO job_items VALUES (?, ?, ?, ?, ?, NULL, NULL)",
                     (item_id, job_id, frozen["sequence"], _dump(item), _dump(frozen)),
                 )
-                connection.execute(
-                    "INSERT INTO output_reservations VALUES (?, ?, ?)", (key, job_id, item_id)
-                )
+                if frozen["sequence"] not in skipped:
+                    connection.execute(
+                        "INSERT INTO output_reservations VALUES (?, ?, ?)",
+                        (next(target_keys), job_id, item_id),
+                    )
             run = {
                 "run_id": run_id,
                 "kind": "initial",
@@ -693,6 +811,35 @@ class JobService:
                 fingerprint,
                 200 if status in {"queued", "cancelled"} else 202,
             )
+
+    def repair_template(self, job_id, item_id):
+        with self._transaction() as connection:
+            job = self._row(connection, "jobs", job_id)
+            context = json.loads(job["context"])
+            row = self._owned_item(connection, job_id, item_id)
+            frozen = json.loads(row["frozen"])
+            if (
+                not context["request"].get("product_mode")
+                or json.loads(row["metadata"])["status"] != "failed"
+                or json.loads(job["metadata"])["status"] in OPEN_JOB_STATES
+            ):
+                raise AppError("INVALID_JOB_STATE", "只能重扫已结束的产品任务中的失败图片。", 409)
+            return {
+                "scan": {
+                    "input_root": context["input_root"],
+                    "product_mode": True,
+                    **context["product_scan"],
+                },
+                "plan": {
+                    **context["request"],
+                    "repair_path": frozen["relative_path"],
+                    "products": [frozen["product_path"]],
+                    "globals": frozen["effective"],
+                    "material_mode": "uniform",
+                    "overrides": [],
+                },
+                "output_relative_path": frozen["output_relative_path"],
+            }
 
     def _retry_selection(self, connection, job_id, payload):
         row = self._row(connection, "jobs", job_id)
@@ -780,7 +927,10 @@ class JobService:
         ):
             raise AppError("PLAN_STALE", "任务冻结配置不完整或已改变，不能重试。", 409)
         destination = checked_local_path(request["output_root"], must_exist=False)
-        if context["input_root"] is not None:
+        if request.get("product_mode"):
+            products.require_root(context["input_root"], destination)
+            products.validate_product_manifest(connection, scan, result["items"])
+        elif context["input_root"] is not None:
             validate_roots(context["input_root"], destination)
         targets = []
         for item_row in selected:
@@ -791,10 +941,13 @@ class JobService:
                 # Frozen jobs keep the name they were published under, so both the
                 # stacked and the current rule stay valid here; new plans use only the
                 # current one, enforced in _validate_frozen.
-                if item["output_relative_path"] not in {
+                allowed = {
                     f"{item['relative_path']}.png",
                     _output_relative_path(item["relative_path"]),
-                }:
+                }
+                if request["source"]["kind"] == "single" and "desktop_index" in item:
+                    allowed = {desktop_name(item["relative_path"], item["desktop_index"])}
+                if not request.get("product_mode") and item["output_relative_path"] not in allowed:
                     raise ValueError
             except (ValueError, TypeError):
                 raise AppError("PLAN_STALE", "冻结输出路径无效。", 409) from None
@@ -822,7 +975,8 @@ class JobService:
                     if target.exists():
                         raise AppError("OUTPUT_CONFLICT", "输出目标已经存在，不能覆盖。", 409)
                     _writable_directory(target.parent)
-                    identities.update(_prepare_directories(target.parent, {}))
+                    if not json.loads(job_row["context"])["request"].get("product_mode"):
+                        identities.update(_prepare_directories(target.parent, {}))
                 _check_directories(identities, {})
             except OSError:
                 raise AppError("OUTPUT_UNWRITABLE", "无法安全创建输出目录。", 409) from None
@@ -1147,6 +1301,19 @@ class JobService:
         with self._transaction() as connection:
             return self._queue_view(connection)
 
+    def queued_for_model(self, spec):
+        with self._transaction() as connection:
+            for row in self._run_rows(connection):
+                if json.loads(row["metadata"])["status"] == "queued":
+                    job = self._row(connection, "jobs", row["job_id"])
+                    snapshot = json.loads(job["context"])["snapshot"]
+                    if (snapshot["model_id"], snapshot["model_digest"]) != (
+                        spec["model_id"],
+                        spec["sha256"],
+                    ):
+                        return False
+            return True
+
     def confirm_recovery(self, payload, scope):
         fingerprint = _fingerprint(payload)
         with self._transaction(True) as connection:
@@ -1175,16 +1342,19 @@ class JobService:
         with self._transaction(True) as connection:
             if self._queue_state(connection)["dispatch_state"] != "open":
                 return None
-            rows = self._run_rows(connection)
-            if any(json.loads(row["metadata"])["status"] in ACTIVE for row in rows):
+            if any(
+                json.loads(row["metadata"])["status"] in ACTIVE
+                for row in self._run_rows(connection)
+            ):
                 return None
-            row = next(
-                (row for row in rows if json.loads(row["metadata"])["status"] == "queued"), None
-            )
-            if row is None:
+            waiting = self._waiting_runs(connection).fetchone()
+            if waiting is None:
                 return None
+            row = self._row(connection, "job_runs", waiting["id"])
             run = json.loads(row["metadata"])
-            run.update(status="preparing_model", started_at=_now(), _tick=_clock())
+            run.update(
+                status="preparing_model", started_at=run["started_at"] or _now(), _tick=_clock()
+            )
             self._save(connection, "job_runs", row["id"], run)
             self._touch(connection, row["job_id"], status="preparing_model")
             context = json.loads(self._row(connection, "jobs", row["job_id"])["context"])
@@ -1215,9 +1385,11 @@ class JobService:
             return True
 
     def start_item(self, job_id, item_id):
+        """At the image boundary, start one attempt or return control to the scheduler."""
         with self._transaction(True) as connection:
             run_row, run = self._assert_active(connection, job_id)
             if run["status"] == "cancelling":
+                self._finish(connection, job_id)
                 return None
             row = self._owned_item(connection, job_id, item_id)
             item = json.loads(row["metadata"])
@@ -1231,6 +1403,25 @@ class JobService:
                 )
             ):
                 raise AppError("INVALID_JOB_STATE", "图片当前不能开始处理。", 409)
+            if (
+                self._preferences(connection)["single_priority"]
+                and connection.execute(
+                    """
+                    SELECT 1 FROM jobs AS active JOIN jobs AS waiting
+                    WHERE active.id = ? AND json_extract(active.metadata, '$.type') = 'folder'
+                      AND json_extract(waiting.metadata, '$.status') = 'queued'
+                      AND json_extract(waiting.metadata, '$.type') = 'single' LIMIT 1
+                    """,
+                    (job_id,),
+                ).fetchone()
+            ):
+                # Yield inside the attempt transaction, keeping receipts, pending items and
+                # reservations on this run. Reclaim selects only items still pending.
+                self._checkpoint(run)
+                run.update(status="queued", _tick=None)
+                self._save(connection, "job_runs", run_row["id"], run)
+                self._touch(connection, job_id, status="queued")
+                return None
             attempt_id = identifier("att")
             tick = _clock()
             item.update(
@@ -1349,7 +1540,9 @@ class JobService:
                 error=None,
             )
             item["input"] = {
-                key: input_info.get(key) for key in ("width", "height", "thumbnail_media_id")
+                key: input_info[key]
+                for key in ("width", "height", "thumbnail_media_id", "preview_media_id")
+                if key in input_info
             }
             item["output"] = {
                 key: output_info.get(key)
@@ -1558,6 +1751,7 @@ class JobService:
             body = json.loads(self._row(connection, "jobs", job_id)["metadata"])["error"]
         self._touch(connection, job_id, status=job_status, error=body)
         self._release_unused(connection, job_id)
+        products.restore_previous(connection, job_id)
 
     def finish_run(self, job_id, error: AppError | None = None):
         with self._transaction(True) as connection:

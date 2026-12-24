@@ -163,6 +163,12 @@ class PreparationService:
                 if not stat.S_ISDIR(root.lstat().st_mode) or not os.access(root, os.R_OK | os.X_OK):
                     raise AppError("UNSAFE_PATH", "输入必须是可读的本机目录。", 422)
                 values["input_root"] = str(root)
+                if values.get("product_mode"):
+                    metadata.update(
+                        product_mode=True,
+                        auto_number=values["auto_number"],
+                        start_number=values["start_number"],
+                    )
                 metadata.update(
                     input_root=str(root),
                     discovered_images=0,
@@ -188,6 +194,8 @@ class PreparationService:
                     scan = json.loads(scan_row["metadata"])
                     if scan["status"] != "completed":
                         raise AppError("SCAN_NOT_READY", "扫描尚未完成，无法生成计划。", 409)
+                    if bool(values.get("product_mode")) != bool(scan.get("product_mode")):
+                        raise AppError("VALIDATION_ERROR", "扫描和处理模式不同，请重新扫描。")
                     if is_expired(scan["expires_at"]):
                         raise AppError("SCAN_EXPIRED", "扫描已过期，请重新扫描。", 410)
                 resources = self._plan_resources(connection, values)
@@ -260,7 +268,19 @@ class PreparationService:
                         self._update(resource_id, kind, fields)
                         last_progress = now
 
-                manifest = scan_directory(context["request"]["input_root"], on_progress=progress)
+                options = context["request"]
+                extra = {}
+                if options.get("product_mode"):
+                    from .products import scan_products
+
+                    root = checked_local_path(options["input_root"])
+                    manifest = scan_directory(root, on_progress=progress, product_mode=True)
+                    with self.store.connect() as conn:
+                        scan_products(conn, root, manifest, options)
+                    extra["inaccessible_paths"] = manifest.inaccessible_paths
+                    extra["unowned_folders"] = manifest.unowned_folders
+                else:
+                    manifest = scan_directory(options["input_root"], on_progress=progress)
                 self._check_stopping(kind)
                 now = time.time()
                 self._update(
@@ -268,6 +288,7 @@ class PreparationService:
                     kind,
                     {
                         "status": "completed",
+                        **extra,
                         "total_images": len(manifest.items),
                         "discovered_images": len(manifest.items),
                         "current_directory": None,
@@ -289,6 +310,14 @@ class PreparationService:
                         scan_row = self._row(connection, payload["source"]["scan_id"], "scan")
                         scan = ScanManifest(**json.loads(scan_row["result"]))
                         input_root = json.loads(scan_row["metadata"])["input_root"]
+                        if payload.get("product_mode"):
+                            from .products import classify
+
+                            root = checked_local_path(input_root)
+                            for candidate in scan.items:
+                                candidate["existing"], candidate["previous"] = classify(
+                                    connection, root, candidate
+                                )
 
                 def reservation_state(targets):
                     # Submission re-checks reservations under the writer lock; the plan

@@ -1,12 +1,60 @@
-# BackdropCraft · 幕匠
+# BackdropCraft
 
-**v1.0.1** ｜ 让产品图换背景，简单、有序、不上云。
+**已发布 v1.1.0 · 开发中 v1.2.0** ｜ 让产品图换背景，简单、有序、不上云。
 
 本地运行的商品图批量处理工具：AI 抠图、背景替换、Logo、图片水印与画布比例调整，全部在你自己的电脑上完成，图片不上传云端，不登录、不联网也能用。
 
 Local-first product image processing — AI background removal, batch compositing, logos and watermarks, running entirely on your own machine.
 
-> **许可提示**：项目自有代码与文档采用 [Apache License 2.0](LICENSE)，可用于商业与非商业用途并附带专利授权；模型权重、第三方代码与用户素材适用各自许可，详见[代码与模型许可](#代码与模型许可)。
+> **许可说明**　本开发版的项目自有代码和文档采用 [GNU GPL 第 3 版](LICENSE)（`GPL-3.0-only`）。允许商业使用。分发受许可覆盖的程序时须遵守 GPL，分发二进制时须按许可提供对应源码。旧版本及第三方内容的许可见[代码与模型许可](#代码与模型许可)。
+
+## 普通用户安装桌面版
+
+以下步骤适用于包含独立窗口版附件的 [GitHub Releases](https://github.com/pengd215/BackdropCraft/releases)。v1.1.0 使用旧版启动流程。
+
+**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-<版本号>-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。预览版尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
+
+**含模型测试包** `BackdropCraft-Setup-<版本号>-x64-Full.exe` 随附快速和高清两套已锁定的 ONNX 文件，首次使用在“模型设置”确认后即可本地启用。已有同名文件会被保留，遇到损坏时可指定其他已校验模型目录。安装目录中的 MODEL-NOTICE.json 和 U2NET-LICENSE.txt 说明模型来源及许可。安装 WebView2 仍可能需要联网。
+
+**轻量包** 不含模型。安装器会检查 .NET Framework 4.6.2 和 WebView2。若缺少 WebView2，确认后由微软引导程序联网安装。若系统缺少 .NET Framework，请先通过 Windows 更新补齐。首次打开 BackdropCraft 时，选择快速或高清模式，确认模型说明后下载。已下载模型也可从本地目录加载。
+
+升级时先退出 BackdropCraft，再双击新版安装包。向导安装在当前用户的 `%LOCALAPPDATA%\Programs\BackdropCraft\Desktop`。卸载请在 Windows 设置的“应用”中搜索“BackdropCraft”。卸载保留原图、成图、模型、设置及任务记录。此前手动解压或脚本安装的旧版目录也会保留。
+
+### 检查更新（从 1.2.0.dev5 开始）
+
+打开「系统设置 → 软件更新 → 检查更新」。可查看更新说明、选择比当前版本更高的稳定版或体验版。首次使用此功能需先取得带该入口的版本。开发分支提交不会触发更新提醒。
+
+默认手动检查。勾选启动时自动检查后，每 24 小时最多自动查询一次。检查只访问本项目的 GitHub 公开发布信息，版本记录和偏好保存在本机。新稳定版有安装包和校验文件时，系统设置旁会出现小蓝点。可跳过当前推荐，也可随时恢复提醒。
+
+点击「下载安装包」会打开系统浏览器。等所有任务完成，退出 BackdropCraft，核对 SHA256 后双击安装。程序不会代替你运行安装包。若网络受限，应用会提示信息不完整，仍可继续出图。
+
+### 备用 ZIP 安装方式
+
+1. 在 Windows 10/11 x64 上，下载附件 `BackdropCraft-Desktop-Setup-<版本号>.zip`，将外层 ZIP 全部解压到本机普通目录。请保留里面的 ZIP 文件原样。
+2. 双击 `Install-BackdropCraft.cmd`。若提示缺少 [Microsoft WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，安装微软提供的 Evergreen Runtime 后再试。无需 Git、Python 或 Node.js。
+3. 双击桌面「BackdropCraft」。首次使用时选择快速或高清模式，阅读实验模型说明并确认下载。程序不会默认下载模型。若安装脚本受系统策略限制，可手动解压内层 `BackdropCraft-windows-x64.zip`，保留整个文件夹并打开其中的 `BackdropCraft.exe`。
+4. 安装后应用存放在 `%LOCALAPPDATA%\Programs\BackdropCraft`，模型与历史保存在 `%LOCALAPPDATA%\BackdropCraft`。升级保留旧程序目录以供回退。首次使用需联网下载，已有本地模型可直接选择。
+
+### Windows 版占用参考
+
+下表来自一台约 16 GB 内存的 Windows 11 x64 电脑，使用 v1.2.0.dev1 独立窗口包分别冷启动两个模型，在隔离目录通过本机任务接口提交同一张 2000 × 2000 JPEG，输出 4∶3 白底 PNG。每约 0.2 秒采样一次，统计 BackdropCraft 主进程、模型进程、窗口和关联 WebView2 子进程的工作集之和。共享内存可能重复计数，采样也可能遗漏短时峰值。不同图片、预览和系统负载下会有波动。
+
+| 模式 | 模型就绪后 8 秒中位数 | 处理单图峰值 | 保存后 6 秒中位数 | 模型磁盘空间 |
+| --- | ---: | ---: | ---: | ---: |
+| 快速 | 704 MiB | 1.24 GiB | 1.05 GiB | 4.4 MiB |
+| 高清 | 704 MiB | 1.45 GiB | 1.36 GiB | 168 MiB |
+
+高清模式在保存后短时达到 1.51 GiB。模型首次推理会再分配内存，加载阶段的占用不能代表完整工作负载。该开发包下载约 138 MiB，解压程序约 339 MiB。建议准备 8 GB 以上内存，常处理高分辨率照片建议 16 GB，安装及更新预留 2 GB 空间，另算原图、成图、历史备份、缓存和可能需要安装的 WebView2。以上为使用建议，尚未验证最低硬件要求。
+
+## 让你的 Agent 安装 BackdropCraft
+
+可以把这句话连同链接交给能在本机操作的 Agent。
+
+> 请按 https://github.com/pengd215/BackdropCraft 中的 AGENTS.md，在我的 Windows 电脑上安装 BackdropCraft 独立窗口版，创建桌面图标并打开，保留原有任务和图片。需要我确认模型时告诉我。
+
+桌面版支持 Windows 10/11 x64。安装脚本见 [Install-BackdropCraft.ps1](Install-BackdropCraft.ps1)，使用说明见 [AGENTS.md](AGENTS.md)。**本功能需要最新稳定 Release 提供独立窗口版 ZIP 和 SHA256 两份附件**。旧版附件不适用。首次启用模型需在工作台确认。安装只影响当前用户，无需自行安装 Python 或 Node.js。
+
+独立窗口使用 [Microsoft WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) 显示现有工作台，本机服务仅监听回环地址。双击「BackdropCraft」可唤回窗口，点关闭后可以选择退出或保留后台任务。未加载桌面组件时会尝试打开默认浏览器。
 
 ## 效果展示
 
@@ -20,18 +68,43 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 快速开始（Windows 双击即用）
 
-1. 到 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 下载 `BackdropCraft-<版本号>-windows-x64.zip`（文件名里的版本号与页面顶部的 tag 一致），**解压后保留整个 `BackdropCraft` 目录**，不能只拷 exe。
-2. 准备好权重（安装包不打包也不自动下载模型，见[实验权重](#实验性单图处理)），放到 `%LOCALAPPDATA%\BackdropCraft\models\`，文件名必须是 `u2net.onnx` 或 `u2netp.onnx`。
-3. 双击 `BackdropCraft.exe`。首次会问三件事：是否使用本机已校验的模型 → 选哪一档权重 → 确认实验限制；确认后写入本机记忆，**以后双击不再询问**。
-4. 浏览器自动打开工作台。终端里显示的一次性启动链接 5 分钟内有效，不要分享给别人。
-5. 在工作台选文件夹或拖入单图 → 设背景/Logo/水印/比例 → 检查配置 → 提交 → 任务进度页看结果并下载成品。
-6. 关闭浏览器不会停止本机服务，请在原控制台按 `Ctrl+C` 退出。想重新选权重：`BackdropCraft.exe --choose-on-startup`；想忘掉本机选择：`--forget-startup-choice`。
+**v1.2.0 开发版**可直接在工作台安装或切换模型。当前 [Releases](https://github.com/pengd215/BackdropCraft/releases/latest) 上的 v1.1.0 仍使用旧版启动弹窗，需要先自行准备权重，退出时在控制台按 `Ctrl+C`。
 
-没有权重也能双击：选择“不启用模型”后仍可打开工作台查看全部历史、统计与成品，只是不能提交新的处理任务——程序不会假装就绪。
+1. 源码用户双击 `start_local.bat`。使用 Windows 开发预览包时，解压整个 `BackdropCraft` 文件夹，再双击里面的 `BackdropCraft.exe`。
+2. 首次进入工作台，选择「高清模式」或「快速模式」。有可用的本机模型时优先显示已校验的选项，同一模型只列一次。已下载的文件也可在「本机模型目录」中选择文件夹或粘贴完整路径。
+3. 勾选实验模型说明后，点击「启用模型」。缺少所选模型时按钮显示「下载并启用」。只有点击后才会联网下载所选权重，放入 `%LOCALAPPDATA%\BackdropCraft\models`。校验失败不会覆盖已有文件。下载时可取消，关闭设置窗口则继续在后台处理。
+4. 在工作台选择原图。单图默认保存至系统桌面，可点「选择目录」指定其他路径，再点「恢复桌面」切回。自选路径在当前工作台会话内有效。批量独立输出模式需指定输出目录，右侧设置背景、Logo、水印与比例。点「常用方案」可保存并复用这四项，图片和目录保持当前选择。
+   - 单图保存到桌面时会取名为 `商品-成图.png`，重名会续为 `商品-成图 (2).png`。若系统桌面不可用，请选择本机普通文件夹。单图可以拖入或点选，确认排版后点「检查并处理」。连续处理时可勾选「选图后自动处理」，配置齐全且检查通过就会开工。遇到警告仍需确认。
+   - 批量可选择文件夹自动扫描，或粘贴路径后点「扫描」。按自然顺序列出产品。勾选需要处理的产品，点「检查并开始批量处理」。
+   - 默认每个一级子文件夹代表一个产品，深层原图归到同一产品。总目录散图单列一组。首次编号从 1 开始，例为 `Shooting_1/产品成图/001-01.png`。原文件夹和原图名称保留。取消「保存到各产品的『产品成图』文件夹」即可改用独立输出目录。
+   - 同一台电脑和数据目录会记住已提交批次中扫描到的编号。补拍自动续号，移动或改名会视为新路径。关闭自动编号时保留原文件名，非 PNG 追加 `.png`。
+   - 再次检查时可跳过或二次确认覆盖本机已核验的成图。手动改过的成图和来源不明的目录会受保护。请保留成图目录中的管理标记和 `.bak` 历史文件，覆盖后旧版本会继续占用空间。
+   - 在任务详情点「处理临时单图」，单独配置水印和保存目录。默认等当前图片结束后优先处理单图，随后继续批量。右上角「系统设置」可关闭单图优先、切换中文或英文。
+   - 在任务详情展开「产品进度」查看异常产品。点「查看失败项」打开图片详情，按提示修好原图并放回原路径，再点「修复后重新扫描此图」。程序重新核对目录，只为该图创建新任务。
+   - 整批图片用相同背景、Logo 和水印时，选「统一素材」。若鞋子要用白底、箱包要用蓝底，先把两类商品放进不同的子文件夹，扫描后选「按子目录配置」。在「全局默认」设白底，再选「箱包」，把背景改为「单独设置」并选蓝色。箱包下面的新品也会跟着用蓝色，其他素材仍跟随上级。画布比例对整批生效。
+   - 切回「统一素材」会暂时停用子目录规则，当前草稿保留。同一产品目录重扫时保留仍存在的配置。更换输入目录或在独立输出模式重扫会清空目录规则。产品勾选决定提交范围，查看目录只改变预览。
+   - 在「任务进度」按本机日期筛选，起止选同一天即可查看当天任务。点「清空日期」保留类型和状态筛选。
+   - 成品自动写入输出目录。在任务详情拖动分隔线查看前后差异，扩展画布后默认并排显示。批量可逐张翻看。「另存副本」会再下载一份。
+5. 可选「仅查看历史」跳过模型。下次启动沿用上次成功的选择。想切换模式或重新启用时，点工作台右上角「模型设置」即可。切换前请等待任务完成，切换后需重新检查未提交的配置。
+6. 独立窗口点右上角关闭，选「是」退出，选「否」保留后台处理。双击桌面「BackdropCraft」可重新打开。浏览器版可右键托盘图标退出。控制台模式下用 `Ctrl+C` 退出。请勿分享启动链接。
 
 拿的是源码而不是 Release 压缩包（`git clone` 或下载 zip 后解压）时，双击仓库根目录的 `start_local.bat` 走同一条启动流程，前提是本机已有 Python 3.12–3.14（首次构建前端还需 Node 22）；想省掉手动找权重的步骤，可在终端运行 `start_local.bat --install-model u2netp`，它先问 `y/N` 再下载并校验。细节见[一键启动](#一键启动start_localbat)与[命令行部署顺序](#命令行部署顺序给-agent-与自动化)。
 
 ## 界面导览
+
+| 页面 | 截图 |
+| --- | --- |
+| Windows 独立窗口首次启动 | ![BackdropCraft 窗口](images/desktop_first_run.png) |
+| 首次启动与模型设置（v1.2.0 开发版） | ![选择抠图模式](images/model_setup.png) |
+| 产品清单与编号预览（v1.2.0 开发版） | ![产品批处理](images/products.png) |
+| 确认已有成图（v1.2.0 开发版） | ![跳过或确认覆盖](images/product_confirmation.png) |
+| 产品进度与异常定位（v1.2.0 开发版） | ![查看各产品进度](images/product_progress.png) |
+| 工作台与常用方案入口（v1.2.0 开发版） | ![工作台](images/workbench_v2.png) |
+| 子目录素材来源（v1.2.0 开发版） | ![目录素材](images/directory_materials.png) |
+| 按创建日期筛选任务（v1.2.0 开发版） | ![按日期筛选](images/job_date_filter.png) |
+| 同尺寸原图与成品滑动对比（v1.2.0 开发版） | ![成品对比](images/compare_v2.png) |
+
+以下为 v1.1.0 界面。
 
 | 页面 | 截图 |
 | --- | --- |
@@ -49,13 +122,13 @@ Local-first product image processing — AI background removal, batch compositin
 - 已实现：回环服务、一次性会话、Host/Origin/CSRF 检查、能力查询、单图/素材接收、素材路径导入、受控缩略图及 SQLite 持久幂等记录。
 - 已实现 scan/plan API：有界后台准备、持久扫描清单、目录逐项继承、素材排除、内容指纹/画布/输出冲突预检、生效规则和问题分页查询；不创建输出目录或成品。
 - 已实现单图处理链：固定来源/摘要的显式实验模型安装、CPU 推理与会话复用、原 Alpha 保留、纯色/图片背景、Logo/水印确认、原尺寸/4:3 合成、无覆盖 PNG 保存、持久提交意图与回执查询。
-- 已实现任务接口与三页工作台：HTTP 计划确认提交、持久 FIFO、job/run/attempt、目录/状态分页、今日统计、受控成品预览与下载。显式启用实验模型后由独立进程真实推理；未启用时只允许查看历史。
+- 已实现任务接口与三页工作台：HTTP 计划确认提交、持久优先队列、job/run/attempt、目录/状态分页、今日统计、受控成品预览与下载。显式启用实验模型后由独立进程真实推理；未启用时只允许查看历史。
 - 已实现当前图片结束后取消、排队取消、全部/选中失败重试、未完成项恢复与独立轮次记录；保留精确范围和版本确认，不自动扩大范围。重启后先核对持久回执，只有身份/内容/配置/实际提交时间一致才补记成功。
 - 状态查询按“文件身份 + 30 秒 TTL”复核权重摘要，避免大权重让每秒轮询反复全量哈希；每张图推理前仍完整校验字节，身份变化立即重算。
 - 两个已核验实验权重（u2net、u2netp）本机安装后即可被自动发现，首次确认实验限制后记住选择；程序包与仓库都不含权重。源码启动可用 `start_local.bat --install-model u2netp` 显式安装（先问 `y/N`）。
 - 删除成品后同名可以重跑：历史任务的成品预留只有在「已登记回执 + 任务已终态 + 卷可见且名字确实不在原位」时才随下次提交释放，预检以警告 `OUTPUT_RESERVATION_STALE` 提前呈现、活占用仍阻断；运行中任务、缺回执和掉线卷保持占用。成品名只替换最后一层 `.png`（`主图.PNG` → `主图.png`），历史 `.png.png` 任务保留原名仍可重试。
-- 增量跳过仍关闭；缺少可靠回执的现存输出保持中断，不能覆盖或猜成功。物理断电、OS 级断网、普通用户安装和多平台验收未完成。
-- 项目自有代码采用 Apache-2.0 许可（v1.2.0 起，可商用；v1.0.0–v1.1.0 已发布的副本仍受当时的 PolyForm Noncommercial 1.0.0 约束）；不规划收费、账号、订阅或云端服务。旧工具源码不在本仓库。
+- 产品模式支持手动确认跳过。独立目录按原冲突规则处理。物理断电、OS 级断网、普通用户安装和多平台验收未完成。
+- 当前开发版自有代码和文档采用 GPL-3.0-only。较早发布的副本按随附许可使用。
 
 ## 后续版本计划
 
@@ -86,7 +159,7 @@ BackdropCraft/
 ├── README.md              # 本文件：效果展示、快速开始、运行与验收说明
 ├── 开发规范.md             # 命名、分支、提交、测试、发布规则
 ├── CHANGELOG.md           # 版本发布记录
-├── LICENSE                # Apache-2.0
+├── LICENSE                # GPL-3.0-only
 ├── pyproject.toml
 ├── requirements-dev.lock
 ├── requirements-inference.lock
@@ -149,17 +222,17 @@ py -3.14 -m venv .venv
 
 ### 托盘常驻（v1.2.0 开发中，Windows）
 
-打包版双击、`--desktop`、`--tray` 或 `--autostart` 启动后隐藏控制台窗口，在系统托盘常驻：
+Windows 桌面版从 1.2.0.dev4 起使用图形子系统，主程序和模型进程均无需控制台。双击或使用 `--desktop`、`--tray`、`--autostart` 启动后在系统托盘常驻。
 
 - 右键托盘图标：**打开工作台**（每次重新签发 5 分钟有效的一次性链接并打开默认浏览器；双击托盘图标同效）、查看状态（模型或仅查看历史）、切换**开机自启**（仅打包版，写当前用户 `HKCU\...\Run`，默认关闭）、退出。
 - 再次双击 `BackdropCraft.exe`：发现已在运行的托盘实例后请它打开工作台并自行退出，不再提示"已有服务运行"。
 - 关闭浏览器不影响服务；退出用托盘菜单"退出 BackdropCraft"。
-- `--no-tray` 关掉托盘按控制台模式运行（Ctrl+C 退出）；`--tray` 让源码方式 `python -m backdropcraft` 也显示托盘；非 Windows 自动退回控制台模式。
+- 源码启动时 `--no-tray` 关掉托盘按控制台模式运行（Ctrl+C 退出）；`--tray` 让源码方式 `python -m backdropcraft` 也显示托盘；非 Windows 自动退回控制台模式。
 - 运行日志：`<数据目录>\logs\backdropcraft.log`（超过 2 MiB 轮转为 `.log.1`）。
 
-### 命令行部署顺序（给 agent 与自动化）
+### 源码开发环境部署（仅开发及调试）
 
-从仓库链接到能提交任务，按下面顺序执行（Windows PowerShell，仓库根目录）。除第 4 步必须由人确认外，其余都可以无人值守完成。
+普通用户使用文首的桌面安装流程。开发者需要运行源码时，按下面顺序执行（Windows PowerShell，仓库根目录）。除第 4 步必须由人确认外，其余都可以无人值守完成。
 
 前提（脚本遇到缺失会停下提示，不会替你安装）：Windows 64 位；Python 3.12–3.14（`py -3.14` 或 PATH 里已就绪的 `python`）；Node 22 与 npm，只在首次构建前端时需要；能访问 PyPI、npm registry 与 `api.github.com`。
 
@@ -174,10 +247,10 @@ py -3.14 -m venv .venv
 
 给 agent 的硬约束：
 
-- **模型权重不会自动安装**：`start_local.bat` 不带 `--install-model` 时只报告缺失，桌面选择页只列本机已通过 SHA-256 校验的权重，任何启动都不会下载。`--acknowledge-experimental`（或安装提示里输入 `y`）代表用户确认「实验性 ONNX 权重的质量与来源限制」；agent 必须先让用户确认，不能替用户点头。
+- **模型权重不会自动安装**：`start_local.bat` 不带 `--install-model` 时只报告缺失，工作台需要勾选说明并点击「下载并启用」才下载，任何启动都不会自动下载。`--acknowledge-experimental`（或安装提示里输入 `y`）代表用户确认「实验性 ONNX 权重的质量与来源限制」；agent 必须先让用户确认，不能替用户点头。
 - 权重缺失时 `GET /api/v1/capabilities` 的 `blocking_reasons` 含 `MODEL_NOT_READY` 与 `WORKER_NOT_READY`：工作台能看历史，提交任务会被拒。这是预期状态，不是脚本坏了。
 - 下载走 `api.github.com` 的发布资产接口（未登录 60 次/小时/IP）。如果网络只放行 `github.com`，`models install` 会报 `MODEL_DOWNLOAD_FAILED`，只能由用户手工把 `u2netp.onnx` / `u2net.onnx` 放进 `%LOCALAPPDATA%\BackdropCraft\models\`，程序按 SHA-256 认文件，不认来源。
-- 自有代码许可为 Apache-2.0（可商用，分发时需保留 LICENSE 与版权声明）；模型权重与第三方代码适用各自许可。桌面端与 `--desktop` 使用一次性启动链接里的会话；直接打开根地址拿不到 API 会话。
+- 项目自有代码和文档使用 GPL-3.0-only。模型和第三方组件另按各自许可处理。启动链接仅在本机使用，请勿对外分享。
 - 干净机器上的首次安装（无 Python、无 Node、无 `.venv`、非中文代码页、代理受限网络）尚未实机验收；只有 Windows x64 有打包产物，Mac 未构建。
 
 ### 构建并启动三页工作台
@@ -199,12 +272,12 @@ cd ..
 .\.venv\Scripts\python.exe -m backdropcraft --data-dir .\runtime --model u2net --model-dir .\models --acknowledge-experimental
 ```
 
-不加 `--model` 时，可加 `--desktop` 走与双击相同的原生选择页；`--choose-on-startup` 强制重新询问，`--forget-startup-choice` 清除本机记忆。记忆文件是数据目录下的 `startup-choice.json`，只记录模型选择，不含密钥；权重被替换、移动或删除后记忆自动失效并重新询问。
+不加 `--model` 时，可加 `--desktop` 使用与双击相同的工作台模型设置；`--choose-on-startup` 强制重新询问，`--forget-startup-choice` 清除本机记忆。记忆文件是数据目录下的 `startup-choice.json`，只记录模型选择，不含密钥；权重被替换、移动或删除后记忆自动失效并重新询问。
 
 - 打开终端显示的启动链接；默认工作台，可切换仪表盘与任务进度。输出目录使用本机绝对路径，浏览器不伪装成系统目录选择器。
-- 同一数据目录最多一个服务和一个独立 CPU worker；文件夹与单图共享 SQLite 持久 FIFO，不并行推理。不要用不同数据目录启动多个服务争抢同一输出目录。
+- 同一数据目录最多一个服务和一个独立 CPU worker；文件夹与单图共享 SQLite 持久队列，依次推理。单图优先默认开启，同类任务按提交顺序执行。连续提交单图会延迟批量任务。不要用不同数据目录启动多个服务争抢同一输出目录。
 - 预检冻结配置、素材和输入摘要；提交需要精确确认全部警告。素材或输出配置改变后重新预检，已入队任务不受工作台后续编辑影响。
-- 预检还会检查历史任务的成品名预留：仍在使用（任务未结束或成品还在原位）的报冲突拦住提交；成品已被你删除、且能证明那个名字确实空出来的，只报警告，确认后提交时自动释放旧预留并重跑，历史回执与归属记录保持不变。掉线的移动盘或网络盘不会被当成"已删除"，宁可拦住也不猜。
+- 独立输出目录预检还会检查历史任务的成品名预留：仍在使用（任务未结束或成品还在原位）的报冲突拦住提交；成品已被你删除、且能证明那个名字确实空出来的，只报警告，确认后提交时自动释放旧预留并重跑，历史回执与归属记录保持不变。掉线的移动盘或网络盘不会被当成"已删除"，宁可拦住也不猜。
 - 重启时活动任务先标为 interrupted，再按完整提交证据对账；未开始队列保留顺序，需明确确认后放行。该确认只放行 queued，不自动重试 interrupted；任务恢复须在详情页另行确认。
 - 取消只作用于当前轮次，当前图片完成后不再领取下一张；失败重试只选 failed，恢复选择 failed/interrupted/pending，均不处理成功、跳过或已取消项。新轮次排队尾，不增加原任务清单总数；全任务进度与单轮进度分别展示。
 - 确认时冻结任务版本、选中编号和请求体；网络重发沿用同一幂等 key，版本冲突必须刷新后重新确认。切换任务不会把待确认请求绑定到新任务，未决写请求锁定其他写操作。
@@ -212,6 +285,32 @@ cd ..
 - 媒体通过已登记 ID 提供，每次读取复核文件身份及摘要，文件变更/删除返回 410；完整成品可另存副本，缩略图不能冒充原尺寸下载。
 - 对账使用持久化实际提交时间，不把昨天的成品计到重启日；发布后但回执尚未持久化的窗口仍保持中断。只归档目标明确不存在的完整旧意图，并与恢复入队在同一事务提交；清理失败的已知临时文件可在下次启动再次安全清理。预览/上传资源不批量清空。
 - schema v4 升级到 v5 前保存 `backdropcraft.schema-v4-*.sqlite3` 一致性备份，保留任务、素材引用与幂等历史；更高版本数据拒绝降级。数据库备份不包含外部原图、素材副本或成品，用户仍需分别备份文件。
+
+### 图标维护
+
+工作台使用 [品牌矢量图](frontend/public/assets/brand.svg)。更新时将同一图形同步到离线原型，并在已安装 Edge 和 playwright-core 的维护环境中执行 `node tools/render_icons.cjs`，生成网页图标和 Windows 多尺寸 ICO。普通安装和打包使用仓库中已生成的文件。窗口、托盘和程序沿用同一 ICO，桌面快捷方式从程序读取图标。
+
+### 独立窗口版构建与发布
+
+Windows 维护者使用 64 位 .NET Framework 编译器及已锁定的 [WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40)。完成打包依赖安装和前端构建后执行以下命令。SDK 文件校验由 `tools/build_window.ps1` 执行。
+
+```powershell
+Invoke-WebRequest -Uri https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg -OutFile sdk.zip
+python tools/build_bundle.py --output bundles/desktop --target windows-x64 --webview2-sdk sdk.zip
+python tools/zip_bundle.py --bundle bundles/desktop --desktop
+python tools/build_installer.py --bundle bundles/desktop
+```
+
+如需含模型的本地测试安装包，另运行 `python tools/build_installer.py --bundle bundles/desktop --with-models models`。只包含匹配固定大小和 SHA-256 的 u2net.onnx、u2netp.onnx，外加来源说明和许可文本。安装器将模型放在当前用户的模型目录，升级及卸载保留，程序主体、源码包和普通 ZIP 不含模型。此构建不会自动发布。
+
+安装向导使用 [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.4 构建。构建脚本在 `.cache/setup` 缓存便携编译器和简体中文翻译，校验固定的 SHA256，并检查微软 WebView2 引导程序的数字签名。构建需要联网取得缺少的输入。标准安装器包含引导程序，不含模型及完整 WebView2 运行时。
+
+发布者需在同一正式 Release 上传以下六个文件，保留文件名，在下载页明确标出安装包和对应源码。CI 工件不会自动发布。校验和用于发现文件损坏，开发包尚未签名。
+
+- `BackdropCraft-Setup-<版本号>-x64.exe` 和同名 `.exe.sha256` 校验文件，普通用户优先使用 EXE。
+- `BackdropCraft-Desktop-Setup-<版本号>.zip` 作为备用安装包。
+- `BackdropCraft-windows-x64.zip` 及 `BackdropCraft-windows-x64.zip.sha256` 供 Agent 自动安装。
+- `BackdropCraft-<版本号>-source.zip` 提供与本次构建一起保存的项目源码及构建脚本。发布前核对依赖的对应源码、分发许可、署名及额外义务。为同一二进制提供下载期间，持续提供相应的源码下载。
 
 ### 原生实验预览包（不是正式安装器）
 
@@ -227,8 +326,8 @@ cd ..
 
 - `tools/zip_bundle.py` 把整个 `dist/BackdropCraft` 打成 `BackdropCraft-<版本号>-windows-x64.zip`，就是 Release 上要传的那个文件；它只读构建产物，遇到权重后缀直接拒绝打包。
 - 输出目录必须新建或为空；重复构建换一个目录，不覆盖旧包或用户数据。清单记录源码、前端、依赖和文件摘要，并附项目许可及收集到的第三方许可文本。
-- 必须保留完整 `BackdropCraft` 目录，不能只复制 exe。双击后若本机已有记住的选择，直接以该模型进入工作台；没有记忆时才询问，且只列出已通过 SHA-256 校验的权重。选择“不启用模型”也会被记住，之后按 `--choose-on-startup` 可重新询问、`--forget-startup-choice` 清除记忆。实验确认被拒绝时不写入记忆。
-- 默认查找顺序是 `--model-dir`、`<数据目录>\models`、开发仓库 `models/`；不随包分发权重，任何启动都不会自动下载。
+- 必须保留完整 `BackdropCraft` 目录，不能只复制 exe。双击后若本机已有记住的选择，直接以该模型进入工作台；无有效记忆时在工作台选择模式。「仅查看历史」也会被记住，之后可从工作台重新设置，或用 `--choose-on-startup` 可重新询问、`--forget-startup-choice` 清除记忆。实验确认被拒绝时不写入记忆。
+- 默认查找顺序是 `--model-dir`、`<数据目录>\models`、开发仓库 `models/`。轻量版不含模型，任何启动都不会自动下载。
 - 默认数据位于 `%LOCALAPPDATA%\BackdropCraft`（Windows）或 `~/Library/Application Support/BackdropCraft`（Mac）。升级前退出旧服务并备份数据，换用新程序目录、继续使用原数据目录，不删除原图/成品。
 - 此入口是未签名 onedir 实验预览，不是安装器；Mac 签名公证、Windows 干净机运行库及旧电脑兼容性仍需实机验证。不承诺 Win7、32 位或尚未构建的平台可用。
 
@@ -280,7 +379,7 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 | --- | --- |
 | 网页 | Vue 3 + TypeScript，构建为本地静态资源 |
 | 本机服务 | Python + FastAPI + Uvicorn（基础路由已实现） |
-| 图像处理 | rembg + ONNX Runtime CPU + Pillow |
+| 图像处理 | ONNX Runtime CPU + NumPy + Pillow，按 rembg 校验输入归一化 |
 | 任务执行 | 单 worker 进程、顺序队列、模型会话复用 |
 | 记录 | SQLite 保存任务元信息，图片保存在文件夹 |
 
@@ -297,14 +396,20 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 
 ## 代码与模型许可
 
-本项目原创代码和文档自 v1.2.0 起采用 [Apache License 2.0](LICENSE)：可用于商业与非商业用途、修改与分发，需保留许可证与版权声明并附带其中的专利授权条款（具体以 [LICENSE](LICENSE) 原文为准）。v1.0.0–v1.1.0 已发布的副本仍按当时的 PolyForm Noncommercial 1.0.0 分发，旧版本用户继续受原许可约束。
+Copyright © 2026 BackdropCraft contributors.
 
-第三方代码、模型权重和用户素材分别适用各自的许可。本项目的 Apache-2.0 许可不改变第三方内容的原始许可，也不代表已替第三方清理权利；它们是否可以随本项目分发或商用仍须独立核验。
+本开发版自有代码与文档采用 [GNU General Public License version 3 only](LICENSE)（`GPL-3.0-only`），不提供担保。允许将软件用于商业工作、修改和收费分发。仅在内部使用的修改通常无需对外提供。分发受 GPL 覆盖的程序或其修改版时，须保留适用的版权、许可与免责信息，标明修改及日期，并按 GPL 对受覆盖的整合作品授权。提供二进制下载时，应在同一下载位置向接收者免费提供对应源码，包括构建和安装所需的脚本。详见 GPL 第 0、1、2、4、5、6 条。
+
+软件许可本身不会要求用户公开自己的产品照片或普通成图。仅通过网络提供服务且没有向他人交付程序副本时，GPLv3 通常不要求公开服务端修改。通过接口组合的独立程序是否受覆盖，需结合具体实现判断。
+
+v1.0.0 至 v1.1.0 已发布副本仍适用随附的 PolyForm Noncommercial 1.0.0。早期以 Apache-2.0 提供的开发快照继续适用其原有授权。本次变更不追溯撤销已授予的许可。
+
+第三方代码、模型权重和用户素材各自适用原有许可。发布前还需核对随包依赖、源代码提供方式与第三方声明。
 
 - rembg 的 MIT 许可不替代模型权重许可。
 - U2Net/U2Netp 仅作为显式选择的模型（权重许可证证据记录为 U-2-Net Apache-2.0）；BiRefNet / lite 尚未接入。没有默认生产模型，也未完成真实商品图质量评估。
 - 不默认引入需要额外商业授权的 BRIA 权重，也不在缺失模型时自动回退到它。
-- 本仓库不分发模型权重；推理依赖安装与权重下载不改变第三方许可，也不改变下表的转换链与训练数据边界。
+- 源码仓库和常规构建不含模型权重。可单独制作含模型的本地测试安装包。推理依赖安装与权重下载不改变第三方许可，也不改变下表的转换链与训练数据边界。
 
 实验权重固定信息（2026-12-08）：
 
@@ -316,11 +421,11 @@ $env:BACKDROPCRAFT_TEST_MODEL_DIR = (Resolve-Path .\models).Path
 | 上游记录 MD5 | `8e83ca70e441ab06c318d82300c84806` | `60024c5c889badc19c04ad937298a77b`（rembg `2.0.89` 内置 pooch 校验值） |
 | 固定 SHA-256 | `309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8` | `8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491` |
 | SHA-256 来源 | 本地下载后匹配上游 MD5/大小并计算，不冒充发布者签名或上游提供的 SHA-256 | 同左（经 `api.github.com` 资产接口下载，`github.com` 直连在本机不可达） |
-| 适配器 | rembg `2.0.89` 的 U2netSession 归一化与后处理（`input.1` 为 `[1,3,320,320]`、首输出 `[1,1,320,320]`，本项目额外检查 NaN/Inf、常量预测并保留原 Alpha） | 同左，两个权重的输入/输出形状与归一化参数一致，共用一个适配器 |
+| 适配器 | 本地实现，与 rembg `2.0.89` 的输入归一化对照验证（`input.1` 为 `[1,3,320,320]`、首输出 `[1,1,320,320]`，本项目额外检查 NaN/Inf、常量预测并保留原 Alpha） | 同左，两个权重的输入/输出形状与归一化参数一致，共用一个适配器 |
 | 许可证据 | [U-2-Net 作者确认代码与已发布模型采用同一许可](https://github.com/xuebinqin/U-2-Net/issues/208#issuecomment-847883906)，[固定版本 Apache-2.0 原文](https://github.com/xuebinqin/U-2-Net/blob/ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29/LICENSE) | 同左（同一作者、同一仓库发布的权重） |
 | 未解决边界 | 原始 checkpoint → 转换工具/版本 → 当前 ONNX 的完整可复现链仍不充分；训练数据权利也不能由代码许可推导 | 同左 |
 
-这些证据支持实验选型，不等于已证明转换资产全部权利；商用前建议独立核验转换链与训练数据权利。安装命令需要明确确认模型的质量与来源限制；生产默认模型及权重打包仍须另行审查。
+这些证据支持实验选型，不等于已证明转换资产全部权利；商用前建议独立核验转换链与训练数据权利。安装命令需要明确确认模型的质量与来源限制；正式对外分发含权重的安装包前应复核相应授权。
 
 ## 本地文件约定
 

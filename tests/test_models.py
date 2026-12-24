@@ -50,7 +50,7 @@ def test_install_and_verify_pinned_artifact_without_overwriting(tmp_path, monkey
         models.install_model(tmp_path, "u2netp", acknowledge_experimental=True)["already_installed"]
         is True
     )
-    assert calls == [(models.U2NETP["asset_api_url"], 30)]
+    assert calls == [(models.U2NETP["source_url"], 30)]
 
 
 @pytest.mark.parametrize("data", [b"wrong", b"test-only-onnx-bytes!", b"test-only-onnx-byteX"])
@@ -147,3 +147,18 @@ def test_verification_rejects_reparse_model(tmp_path, monkeypatch, artifact):
     with pytest.raises(AppError) as caught:
         models.verified_model_bytes(tmp_path, "u2netp")
     assert caught.value.code == "MODEL_INTEGRITY_FAILED"
+
+
+def test_release_link_failure_uses_pinned_alternate(tmp_path, monkeypatch, artifact):
+    calls = []
+
+    def download(request, timeout):
+        calls.append(request.full_url)
+        if len(calls) == 1:
+            raise models.urllib.error.HTTPError(request.full_url, 403, "unavailable", {}, None)
+        return response(artifact)
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", download)
+    models.install_model(tmp_path, "u2netp", acknowledge_experimental=True)
+    assert calls == [models.U2NETP["source_url"], models.U2NETP["asset_api_url"]]
+    assert models.verified_model_bytes(tmp_path, "u2netp") == artifact

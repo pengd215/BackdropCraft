@@ -20,6 +20,9 @@ Identifier = Annotated[str, Field(min_length=1, max_length=256)]
 
 class ScanRequest(StrictModel):
     input_root: PathString
+    product_mode: bool = False
+    auto_number: bool = True
+    start_number: Annotated[int, Field(ge=1, le=999999)] = 1
 
 
 class SingleSource(StrictModel):
@@ -100,6 +103,9 @@ class DirectoryOverride(StrictModel):
 class PlanRequest(StrictModel):
     source: Source
     output_root: PathString
+    product_mode: bool = False
+    products: Annotated[list[PathString], Field(max_length=2000)] | None = None
+    repair_path: PathString | None = None
     material_mode: Literal["uniform", "per_directory"]
     globals: GlobalMaterials
     overrides: Annotated[list[DirectoryOverride], Field(max_length=9999)]
@@ -110,6 +116,15 @@ class PlanRequest(StrictModel):
 
     @model_validator(mode="after")
     def coherent_material_rules(self) -> Self:
+        if self.product_mode:
+            if self.source.kind != "folder" or not self.products:
+                raise ValueError("请选择需要处理的产品。")
+            for product in self.products:
+                validate_relative_path(product)
+            if self.repair_path:
+                validate_relative_path(self.repair_path)
+        elif self.products is not None or self.repair_path is not None:
+            raise ValueError("仅产品模式支持选择产品。")
         if self.source.kind == "single" and self.material_mode != "uniform":
             raise ValueError("single 只能使用 uniform。")
         if self.material_mode == "uniform" and self.overrides:

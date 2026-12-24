@@ -279,6 +279,17 @@ class Store:
         if row is None:
             raise AppError("NOT_FOUND", "输入资源不存在或类型不匹配。", 404)
         metadata = json.loads(row["metadata"])
+        if kind == "asset":
+            saved = connection.execute(
+                "SELECT value FROM application_metadata WHERE key='material_presets'"
+            ).fetchone()
+            if saved and any(
+                value and value.get("asset_id") == resource_id
+                for preset in json.loads(saved["value"])
+                for value in preset["globals"].values()
+            ):
+                metadata["expires_at"] = None
+                return metadata
         references = connection.execute(
             "SELECT p.metadata FROM preparations p JOIN preparation_refs r "
             "ON p.id = r.preparation_id WHERE r.resource_id = ?",
@@ -292,6 +303,47 @@ class Store:
                 metadata["expires_at"] = None
                 break
         return metadata
+
+    def presets(self, scope=None, payload=None, remove=None):
+        with self.connect() as connection:
+            if scope:
+                connection.execute("BEGIN IMMEDIATE")
+                fingerprint = hashlib.sha256(
+                    json.dumps([payload, remove], sort_keys=True).encode()
+                ).hexdigest()
+                replay = self.replay(connection, scope, fingerprint)
+                if replay:
+                    return replay[1]
+            row = connection.execute(
+                "SELECT value FROM application_metadata WHERE key='material_presets'"
+            ).fetchone()
+            items = json.loads(row["value"]) if row else []
+            if not scope:
+                return items
+            if remove:
+                items = [item for item in items if item["id"] != remove]
+                result = {"id": remove}
+            else:
+                if any(item["name"].casefold() == payload["name"].casefold() for item in items):
+                    raise AppError("PRESET_EXISTS", "已有同名方案，请换一个名称。", 409)
+                for role, value in payload["globals"].items():
+                    if value and "asset_id" in value:
+                        asset = self.resource_metadata(connection, value["asset_id"], "asset")
+                        if asset["role"] != role:
+                            raise AppError("ASSET_ROLE_MISMATCH", "素材用途不匹配。")
+                        if is_expired(asset["expires_at"]):
+                            raise AppError("RESOURCE_EXPIRED", "素材已过期，请重新导入。", 410)
+                result = {"id": identifier("preset"), **payload}
+                items.insert(0, result)
+            connection.execute(
+                "INSERT OR REPLACE INTO application_metadata VALUES ('material_presets', ?)",
+                (json.dumps(items),),
+            )
+            connection.execute(
+                "INSERT INTO idempotency VALUES (?, ?, 200, ?)",
+                (scope, fingerprint, json.dumps(result)),
+            )
+            return result
 
     def get_asset(self, asset_id: str) -> dict:
         with self.connect() as connection:

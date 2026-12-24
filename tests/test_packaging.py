@@ -86,7 +86,7 @@ def fake_project(root):
     (root / "frontend/dist/assets/app.js").write_text("console.log('offline')", encoding="utf-8")
     (root / "src/backdropcraft").mkdir(parents=True)
     (root / "src/backdropcraft/__main__.py").write_text("pass\n", encoding="utf-8")
-    (root / "LICENSE").write_text("Apache License 2.0", encoding="utf-8")
+    (root / "LICENSE").write_bytes((ROOT / "LICENSE").read_bytes())
     (root / "models").mkdir()
     (root / "models/u2netp.onnx").write_bytes(b"do not distribute")
 
@@ -98,7 +98,9 @@ def test_snapshot_includes_frontend_and_license_not_weights(tmp_path):
     inputs, manifest = builder.prepare_inputs(output, root)
     assert "index.html" in manifest
     assert manifest == builder.inventory(inputs / "frontend/dist")
-    assert (inputs / "LICENSE").is_file()
+    assert (inputs / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
+    assert b"GNU GENERAL PUBLIC LICENSE" in (inputs / "LICENSE").read_bytes()
+    assert "GPL-3.0-only" in (inputs / "PREVIEW-NOTICE.txt").read_text(encoding="utf-8")
     assert not list(inputs.rglob("*.onnx"))
     assert not (inputs / "models").exists()
     assert "非签名安装器" in (inputs / "PREVIEW-NOTICE.txt").read_text(encoding="utf-8")
@@ -261,6 +263,21 @@ def test_real_native_bundle_history_lock_resources_and_spawn(tmp_path):
     sentinel = data / "history.keep"
     sentinel.write_bytes(b"preserve across restart")
     executable = Path(BUNDLE_EXE).resolve()
+    if os.name == "nt":
+        # IMAGE_SUBSYSTEM_WINDOWS_GUI must apply to both the launcher and spawned worker.
+        import struct
+
+        for binary in (
+            executable,
+            executable.parent / "_internal/desktop/BackdropCraft.Window.exe",
+        ):
+            if binary != executable and not binary.exists():
+                continue
+            with binary.open("rb") as stream:
+                stream.seek(0x3C)
+                header = struct.unpack("<I", stream.read(4))[0]
+                stream.seek(header + 24 + 68)
+                assert struct.unpack("<H", stream.read(2))[0] == 2
     artifact_files = {
         p.relative_to(executable.parent) for p in executable.parent.rglob("*") if p.is_file()
     }
@@ -332,6 +349,11 @@ def test_real_native_bundle_history_lock_resources_and_spawn(tmp_path):
                 headers={"Origin": origin},
             )
             assert reused.status_code == 401
+            updates = client.get("/api/v1/updates").json()
+            assert updates["current"] == manifest["app_version"]
+            assert not updates["preferences"]["automatic"]
+            assert updates["checked_at"] is None
+            assert client.get("/api/v1/updates/check?automatic=true").json() == updates
             runtime = client.get("/api/v1/capabilities").json()["runtime"]
             if model_dir:
                 # A frozen spawn child can take minutes on slow or AV-scanned disks

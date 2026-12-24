@@ -16,12 +16,12 @@ PUBLIC_MAX_WIDTH = 1600
 
 # source name -> (public name, [(x0, y0, x1, y1) as fractions of width/height])
 PLAN = {
-    "幕匠仪表盘.png": ("dashboard.png", []),
-    "幕匠工作台背景logo水印.png": ("workbench_materials.png", []),
-    "幕匠任务进度页.png": ("jobs_list.png", []),
-    "幕匠任务进度_任务详情页.png": ("job_detail.png", []),
-    "幕匠单图处理工作台.png": ("workbench_single.png", [(0.131, 0.235, 0.969, 0.257)]),
-    "幕匠批量处理工作台.png": (
+    "仪表盘.png": ("dashboard.png", []),
+    "工作台背景logo水印.png": ("workbench_materials.png", []),
+    "任务进度页.png": ("jobs_list.png", []),
+    "任务进度_任务详情页.png": ("job_detail.png", []),
+    "单图处理工作台.png": ("workbench_single.png", [(0.131, 0.235, 0.969, 0.257)]),
+    "批量处理工作台.png": (
         "workbench_batch.png",
         [(0.140, 0.231, 0.483, 0.259), (0.562, 0.231, 0.968, 0.259)],
     ),
@@ -39,9 +39,11 @@ PLAN = {
 def main() -> None:
     ORIGINALS.mkdir(exist_ok=True)
     for source_name, (public_name, boxes) in PLAN.items():
-        source = IMAGES / source_name
-        if not source.exists():
-            source = ORIGINALS / source_name  # Re-running reads the archived originals.
+        # Archive filenames may have a historical product prefix.
+        matches = list(IMAGES.glob("*" + source_name)) or list(ORIGINALS.glob("*" + source_name))
+        if len(matches) != 1:
+            raise ValueError(f"Expected one screenshot ending with {source_name}")
+        source = matches[0]
         with Image.open(source) as image:
             paint = image.convert("RGB")
             for x0, y0, x1, y1 in boxes:
@@ -60,9 +62,13 @@ def main() -> None:
                 paint = paint.resize(
                     (PUBLIC_MAX_WIDTH, round(paint.height * ratio)), Image.Resampling.LANCZOS
                 )
+            # Keep the workspace without the historical navigation sidebar.
+            left = round(paint.width * 182 / PUBLIC_MAX_WIDTH)
+            paint = paint.crop((left, 0, paint.width, paint.height))
             paint.save(IMAGES / public_name, optimize=True)
             print(f"{'masked' if boxes else 'copied '} {public_name} {paint.size}")
-        shutil.move(str(source), str(ORIGINALS / source_name))
+        if source.parent == IMAGES and not (ORIGINALS / source.name).exists():
+            shutil.move(str(source), str(ORIGINALS / source.name))
 
 
 if __name__ == "__main__":
