@@ -285,7 +285,9 @@ def test_bad_candidates_are_retained_with_real_preflight_errors(env, failure):
     assert item["output_height"] is None
 
 
-@pytest.mark.parametrize("ratio, expected", [("original", (9, 5)), ("4:3", (12, 9))])
+@pytest.mark.parametrize(
+    "ratio, expected", [("original", (9, 5)), ("1:1", (9, 9)), ("4:3", (12, 9))]
+)
 def test_exif_corrected_dimensions_canvas_and_images_are_released(
     env, monkeypatch, ratio, expected
 ):

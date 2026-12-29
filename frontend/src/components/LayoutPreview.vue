@@ -7,7 +7,7 @@ import type { Materials, Upload } from '../types'
 
 const props = defineProps<{ materials: Materials; ratio: string; source: Upload | null }>()
 const layout = computed(() => capabilities.value?.layout_profile)
-const aspect = computed(() => props.ratio === '4:3' ? 4 / 3 : props.source ? props.source.width / props.source.height : 1)
+const aspect = computed(() => props.ratio === '4:3' ? 4 / 3 : props.ratio === '1:1' ? 1 : props.source ? props.source.width / props.source.height : 1)
 function thumbnail(role: keyof Materials) {
   const ref = props.materials[role]
   if (!ref || !('asset_id' in ref)) return

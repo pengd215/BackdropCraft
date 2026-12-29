@@ -30,7 +30,7 @@ LAYOUT_PROFILE = {
         "center_y_fraction": 0.482,
         "opacity": 0.12,
         "faint_alpha_max": 64,
-        "below_product": True,
+        "below_product": False,
     },
 }
 _OVERLAY_MAX_HEIGHT_FRACTION = 0.90
@@ -153,10 +153,14 @@ def canvas_size(
     _check_pixels(width, height, max_pixels)
     if ratio == "original":
         return width, height
+    if ratio == "1:1":
+        side = max(width, height)
+        _check_pixels(side, side, max_pixels)
+        return side, side
     if ratio != "4:3":
         raise AppError(
             "VALIDATION_ERROR",
-            "当前仅支持 original 和 4:3 比例。",
+            "当前仅支持 original、1:1 和 4:3 比例。",
             details=[{"field": "/ratio", "reason": "unsupported_ratio"}],
         )
     factor = max((width + 3) // 4, (height + 2) // 3)
@@ -268,8 +272,8 @@ def compose(
     if watermark is not None and below:
         _place_watermark(canvas, watermark)
     _place_product(canvas, foreground)
-    if logo is not None:
-        _place_logo(canvas, logo)
     if watermark is not None and not below:
         _place_watermark(canvas, watermark)
+    if logo is not None:
+        _place_logo(canvas, logo)
     return canvas

@@ -333,6 +333,10 @@ def test_thumbnail_is_png_proportional_and_never_enlarges(size, edge, expected):
         (1, 1, "4:3", (4, 3)),
         (1, 1000, "4:3", (1336, 1002)),
         (1000, 1, "4:3", (1000, 750)),
+        (900, 1200, "1:1", (1200, 1200)),
+        (1201, 899, "1:1", (1201, 1201)),
+        (1, 1, "1:1", (1, 1)),
+        (7, 13, "1:1", (13, 13)),
         (901, 1201, "original", (901, 1201)),
     ],
 )
@@ -355,7 +359,7 @@ def test_invalid_dimensions_are_structured(value):
     assert_error("VALIDATION_ERROR", canvas_size, 10, value)
 
 
-@pytest.mark.parametrize("ratio", ["1:1", "3:4", "16:9", "", None])
+@pytest.mark.parametrize("ratio", ["3:4", "16:9", "", None])
 def test_unsupported_ratios(ratio):
     assert_error("VALIDATION_ERROR", canvas_size, 9, 12, ratio)
 
@@ -436,7 +440,7 @@ def test_layout_profile_exposes_product_v2_values():
             "center_y_fraction": 0.482,
             "opacity": 0.12,
             "faint_alpha_max": 64,
-            "below_product": True,
+            "below_product": False,
         },
     }
 
@@ -467,7 +471,7 @@ def test_opaque_watermark_is_faded_before_compositing():
     assert result.getpixel((295, 380)) == (224, 224, 255, 255)
 
 
-def test_watermark_sits_below_product_and_logo_stays_on_top():
+def test_watermark_sits_above_product_and_logo_stays_on_top():
     foreground = Image.new("RGBA", (1000, 1000), (0, 0, 0, 0))
     foreground.paste((0, 0, 0, 255), (450, 400, 550, 700))
     watermark = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
@@ -476,7 +480,7 @@ def test_watermark_sits_below_product_and_logo_stays_on_top():
     logo.paste((0, 255, 0, 255), (20, 20, 80, 50))
     result = compose(foreground, "#FFFFFF", logo=logo, watermark=watermark)
     assert result.getpixel((300, 482)) == (224, 224, 255, 255)
-    assert result.getpixel((500, 482)) == (0, 0, 0, 255)
+    assert result.getpixel((500, 482)) == (0, 0, 31, 255)
     assert result.getpixel((60, 35)) == (0, 255, 0, 255)
 
 

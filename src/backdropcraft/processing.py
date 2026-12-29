@@ -257,7 +257,7 @@ def main() -> None:
     run.add_argument("--model", choices=list(MODEL_SELECTIONS), required=True)
     run.add_argument("--model-dir", type=Path, required=True)
     run.add_argument("--data-dir", type=Path, required=True)
-    run.add_argument("--ratio", choices=["original", "4:3"], default="original")
+    run.add_argument("--ratio", choices=["original", "1:1", "4:3"], default="original")
     backgrounds = run.add_mutually_exclusive_group()
     backgrounds.add_argument("--background", default="#FFFFFF")
     backgrounds.add_argument("--background-image", type=Path)

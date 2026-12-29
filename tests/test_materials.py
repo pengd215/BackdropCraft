@@ -459,7 +459,7 @@ def test_capabilities_revision_positive_integer(plan_data, revision):
     assert PlanRequest.model_validate(plan_data).expected_capabilities_revision == revision
 
 
-@pytest.mark.parametrize("ratio", ["original", "4:3"])
+@pytest.mark.parametrize("ratio", ["original", "1:1", "4:3"])
 def test_enabled_ratio_and_output_policies(plan_data, ratio):
     plan_data["ratio"] = ratio
     assert PlanRequest.model_validate(plan_data).model_dump() == {
@@ -473,7 +473,7 @@ def test_enabled_ratio_and_output_policies(plan_data, ratio):
 @pytest.mark.parametrize(
     "field,value",
     [
-        ("ratio", "1:1"),
+        ("ratio", "5:4"),
         ("ratio", "3:4"),
         ("ratio", 4 / 3),
         ("ratio", b"original"),

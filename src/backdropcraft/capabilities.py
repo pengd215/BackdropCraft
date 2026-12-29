@@ -11,7 +11,7 @@ def capabilities(settings: Settings, runtime: dict | None = None) -> dict:
         "timezone": str(datetime.now().astimezone().tzinfo),
         "input_formats": ["jpeg", "png", "bmp", "webp"],
         "output_formats": ["png"],
-        "ratios": ["original", "4:3"],
+        "ratios": ["original", "1:1", "4:3"],
         "composition_policy": "expand_canvas",
         "layout_profile": LAYOUT_PROFILE,
         "limits": {

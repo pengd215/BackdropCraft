@@ -132,7 +132,9 @@ def assert_uncommitted(job, record, code):
     assert not job.output_root.exists()
 
 
-@pytest.mark.parametrize("ratio, size", [("original", (9, 12)), ("4:3", (16, 12))])
+@pytest.mark.parametrize(
+    "ratio, size", [("original", (9, 12)), ("1:1", (12, 12)), ("4:3", (16, 12))]
+)
 @pytest.mark.parametrize("background_kind", ["solid", "image"])
 def test_background_and_canvas_use_actual_fake_cutout(job, tmp_path, ratio, size, background_kind):
     background = "#FFFFFF"

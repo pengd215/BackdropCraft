@@ -186,7 +186,7 @@ class ModelChoice(StrictModel):
 class MaterialPreset(StrictModel):
     name: Annotated[str, Field(min_length=1, max_length=40)]
     globals: GlobalMaterials
-    ratio: Literal["original", "4:3"]
+    ratio: Literal["original", "1:1", "4:3"]
 
     @field_validator("name")
     @classmethod

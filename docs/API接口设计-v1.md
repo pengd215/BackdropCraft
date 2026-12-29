@@ -255,7 +255,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   "timezone": "Asia/Shanghai",
   "input_formats": ["jpeg", "png", "bmp", "webp"],
   "output_formats": ["png"],
-  "ratios": ["original", "4:3"],
+  "ratios": ["original", "1:1", "4:3"],
   "composition_policy": "expand_canvas",
   "layout_profile": {
     "id": "layout-product-v2",
@@ -279,7 +279,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
       "center_y_fraction": 0.482,
       "opacity": 0.12,
       "faint_alpha_max": 64,
-      "below_product": true
+      "below_product": false
     }
   },
   "limits": {
@@ -304,7 +304,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 
 - 以上限制和排版数值是接口示例/候选值，不是已经验收的配置。实现必须返回当前真实生效值；前端据此校验，不复制硬编码常量。
 - `model_ready` 表示已安装且完整性/兼容预检通过，不代表权重已经载入内存。未知模型标识返回 null，不用示例标识冒充安装事实。
-- 输出比例目前只把 original、4:3 纳入接口最小示例；1:1、3:4、16:9、9:16 是否启用取决于最终方案与 capabilities。
+- 输出比例目前在 capabilities 中提供 original、1:1、4:3；3:4、16:9、9:16 尚未启用。1:1 取原图宽高较大者作为正方形边长，主体按 fit 规则缩放。
 - 普通用户不能通过此接口设置端口、模型、线程或数据库路径。固定排版 profile 与模型/流水线版本在 plan 中快照。
 
 #### 工作台模型设置（v1.2.0 开发中）
@@ -1084,7 +1084,7 @@ SQLite schema v4 升级到 v5 前使用一致性备份保留原数据库，数�
 不影响先搭接口结构，但对应功能正式验收前必须确认：
 
 - 取消、部分失败重试、中断恢复、增量跳过是否全部纳入一期。
-- 是否接受“扩展画布保留完整前景”；是否仅 PNG；除 original/4:3 外开放哪些比例。
+- 是否接受“扩展画布保留完整前景”；是否仅 PNG；除 original/1:1/4:3 外是否继续开放比例。
 - Logo/水印默认位置、宽度、透明度、边距；确认后锁定 layout_profile 版本。
 - 单图/画布/扫描数量上限与可接受处理耗时，应由真实机器与样本验证，不采用示例数值直接宣称性能。
 - 默认模型、具体权重版本与分发许可，以及 Windows/macOS/Win7 的实际支持矩阵。
