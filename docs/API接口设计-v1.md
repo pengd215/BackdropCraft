@@ -277,7 +277,8 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
       "width_fraction": 0.41,
       "center_x_fraction": 0.50,
       "center_y_fraction": 0.482,
-      "opacity": 1.0,
+      "opacity": 0.12,
+      "faint_alpha_max": 64,
       "below_product": true
     }
   },

@@ -28,7 +28,8 @@ LAYOUT_PROFILE = {
         "width_fraction": 0.41,
         "center_x_fraction": 0.50,
         "center_y_fraction": 0.482,
-        "opacity": 1.0,
+        "opacity": 0.12,
+        "faint_alpha_max": 64,
         "below_product": True,
     },
 }
@@ -198,11 +199,15 @@ def _place_logo(canvas: Image.Image, overlay: Image.Image) -> None:
 def _place_watermark(canvas: Image.Image, overlay: Image.Image) -> None:
     profile = LAYOUT_PROFILE["watermark"]
     width, height = canvas.size
+    rgba = overlay.convert("RGBA")
+    # Pre-faded watermark sheets (like the designed fixed-position PNG) stay as authored;
+    # an opaque mark would cover the product, so it is faded before compositing.
+    faint = rgba.getchannel("A").getextrema()[1] <= profile["faint_alpha_max"]
     layer = _resized_layer(
-        overlay,
+        rgba,
         max(1, round(width * profile["width_fraction"])),
         max(1, round(height * _OVERLAY_MAX_HEIGHT_FRACTION)),
-        profile["opacity"],
+        1.0 if faint else profile["opacity"],
     )
     x = round(width * profile["center_x_fraction"] - layer.width / 2)
     y = round(height * profile["center_y_fraction"] - layer.height / 2)

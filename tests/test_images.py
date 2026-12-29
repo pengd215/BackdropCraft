@@ -434,7 +434,8 @@ def test_layout_profile_exposes_product_v2_values():
             "width_fraction": 0.41,
             "center_x_fraction": 0.50,
             "center_y_fraction": 0.482,
-            "opacity": 1.0,
+            "opacity": 0.12,
+            "faint_alpha_max": 64,
             "below_product": True,
         },
     }
@@ -449,14 +450,21 @@ def test_logo_is_trimmed_and_placed_top_left():
     assert logo.getpixel((0, 0)) == (0, 0, 0, 0)
 
 
-def test_watermark_is_trimmed_centred_and_keeps_its_own_alpha():
+def test_faint_watermark_is_trimmed_centred_and_keeps_its_own_alpha():
     watermark = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
-    watermark.paste((0, 0, 255, 255), (10, 10, 110, 60))
+    watermark.paste((0, 0, 255, 20), (10, 10, 110, 60))
     before = watermark.tobytes()
     result = compose(Image.new("RGBA", (1000, 1000)), "#FFFFFF", watermark=watermark)
     assert _non_white_bbox(result) == (295, 380, 705, 585)
-    assert result.getpixel((295, 380)) == (0, 0, 255, 255)
+    assert result.getpixel((295, 380)) == (235, 235, 255, 255)
     assert watermark.tobytes() == before
+
+
+def test_opaque_watermark_is_faded_before_compositing():
+    watermark = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    watermark.paste((0, 0, 255, 255), (10, 10, 110, 60))
+    result = compose(Image.new("RGBA", (1000, 1000)), "#FFFFFF", watermark=watermark)
+    assert result.getpixel((295, 380)) == (224, 224, 255, 255)
 
 
 def test_watermark_sits_below_product_and_logo_stays_on_top():
@@ -467,7 +475,7 @@ def test_watermark_sits_below_product_and_logo_stays_on_top():
     logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
     logo.paste((0, 255, 0, 255), (20, 20, 80, 50))
     result = compose(foreground, "#FFFFFF", logo=logo, watermark=watermark)
-    assert result.getpixel((300, 482)) == (0, 0, 255, 255)
+    assert result.getpixel((300, 482)) == (224, 224, 255, 255)
     assert result.getpixel((500, 482)) == (0, 0, 0, 255)
     assert result.getpixel((60, 35)) == (0, 255, 0, 255)
 
