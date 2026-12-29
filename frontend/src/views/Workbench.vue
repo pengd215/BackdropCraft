@@ -727,6 +727,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         <RouterLink v-if="plan?.job_id" :to="'/jobs/' + id(plan.job_id)" class="button primary">{{ t('查看已提交任务','View job') }}</RouterLink>
         <template v-else-if="plan?.status === 'ready' && !expired">
           <button class="quiet" :disabled="locked" @click="createPlan(false)">{{ t('重新检查','Check again') }}</button>
+          <button v-if="draft.tuneBrightness" class="quiet" :disabled="locked || !canSubmit" @click="openBrightnessPreview">{{ t('调节亮度','Adjust brightness') }}</button>
           <button v-if="needsDecision" class="primary" :disabled="locked || issuesLoaded !== plan.plan_id" @click="existingDialog?.show()">{{ t('确认已有成图','Review existing outputs') }}</button>
           <button v-else class="primary" :disabled="locked || !canSubmit" @click="submitJob">{{ command.busy.value ? t('正在提交…','Submitting…') : t('开始处理','Start processing') + ' · ' + ((plan.summary?.will_process ?? 0) + replacing) }}</button>
         </template>
