@@ -480,7 +480,7 @@ def test_watermark_sits_above_product_and_logo_stays_on_top():
     logo.paste((0, 255, 0, 255), (20, 20, 80, 50))
     result = compose(foreground, "#FFFFFF", logo=logo, watermark=watermark)
     assert result.getpixel((300, 482)) == (224, 224, 255, 255)
-    assert result.getpixel((500, 482)) == (0, 0, 31, 255)
+    assert result.getpixel((500, 482)) == (22, 22, 31, 255)
     assert result.getpixel((60, 35)) == (0, 255, 0, 255)
 
 
@@ -500,6 +500,22 @@ def test_extreme_overlays_stay_inside_canvas(size, overlay_size):
     assert watermark_bbox is not None
     assert 0 <= watermark_bbox[0] < watermark_bbox[2] <= size[0]
     assert 0 <= watermark_bbox[1] < watermark_bbox[3] <= size[1]
+
+
+def test_product_brightness_scales_only_the_product():
+    foreground = Image.new("RGBA", (1000, 1000), (0, 0, 0, 0))
+    foreground.paste((100, 100, 100, 255), (100, 100, 300, 220))
+    normal = compose(foreground, "#FFFFFF")
+    lighter = compose(foreground, "#FFFFFF", brightness=1.5)
+    assert normal.getpixel((500, 570)) == (100, 100, 100, 255)
+    assert lighter.getpixel((500, 570)) == (150, 150, 150, 255)
+    assert lighter.getpixel((0, 0)) == (255, 255, 255, 255)
+    assert lighter.getchannel("A").getextrema() == (255, 255)
+
+
+@pytest.mark.parametrize("value", [0.4, 2.1, True, "1.2", None])
+def test_invalid_brightness_is_rejected(foreground, value):
+    assert_error("VALIDATION_ERROR", compose, foreground, "#ffffff", brightness=value)
 
 
 def test_overlay_widths_use_final_canvas_not_foreground():

@@ -4,7 +4,7 @@ import warnings
 from dataclasses import dataclass
 from io import BytesIO
 
-from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageCms, ImageEnhance, ImageOps, UnidentifiedImageError
 
 from .errors import AppError
 
@@ -213,15 +213,23 @@ def _place_watermark(canvas: Image.Image, overlay: Image.Image) -> None:
         max(1, round(height * _OVERLAY_MAX_HEIGHT_FRACTION)),
         1.0 if faint else profile["opacity"],
     )
-    x = round(width * profile["center_x_fraction"] - layer.width / 2)
-    y = round(height * profile["center_y_fraction"] - layer.height / 2)
-    canvas.alpha_composite(
-        layer,
-        (max(0, min(x, width - layer.width)), max(0, min(y, height - layer.height))),
+    x = max(
+        0, min(round(width * profile["center_x_fraction"] - layer.width / 2), width - layer.width)
     )
+    y = max(
+        0,
+        min(round(height * profile["center_y_fraction"] - layer.height / 2), height - layer.height),
+    )
+    backdrop = canvas.crop((x, y, x + layer.width, y + layer.height)).convert("L")
+    dark = backdrop.point(lambda value: 255 if value < 128 else 0)
+    colour = layer.convert("RGB")
+    lighter = Image.blend(colour, Image.new("RGB", colour.size, (255, 255, 255)), 0.72)
+    target = Image.composite(lighter, colour, dark).convert("RGBA")
+    target.putalpha(layer.getchannel("A"))
+    canvas.alpha_composite(target, (x, y))
 
 
-def _place_product(canvas: Image.Image, foreground: Image.Image) -> None:
+def _place_product(canvas: Image.Image, foreground: Image.Image, brightness: float) -> None:
     profile = LAYOUT_PROFILE["product"]
     width, height = canvas.size
     layer = _trimmed(foreground)
@@ -231,6 +239,8 @@ def _place_product(canvas: Image.Image, foreground: Image.Image) -> None:
     )
     size = (max(1, round(layer.width * scale)), max(1, round(layer.height * scale)))
     layer = layer.resize(size, Image.Resampling.LANCZOS)
+    if brightness != 1.0:
+        layer = ImageEnhance.Brightness(layer).enhance(brightness)
     x = round(width * profile["center_x_fraction"] - size[0] / 2)
     y = round(height * profile["center_y_fraction"] - size[1] / 2)
     canvas.alpha_composite(
@@ -246,11 +256,17 @@ def compose(
     logo: Image.Image | None = None,
     watermark: Image.Image | None = None,
     max_pixels: int = 48000000,
+    brightness: float = 1.0,
 ) -> Image.Image:
     """Compose normalized assets; foreground must already be a real RGBA cutout."""
     size = canvas_size(*foreground.size, ratio, max_pixels)
     if foreground.mode != "RGBA":
         raise AppError("VALIDATION_ERROR", "前景必须是已完成抠图的 RGBA 图片。")
+    if isinstance(brightness, bool) or not isinstance(brightness, (int, float)):
+        raise AppError("VALIDATION_ERROR", "产品亮度必须是数字。")
+    brightness = float(brightness)
+    if not 0.5 <= brightness <= 2.0:
+        raise AppError("VALIDATION_ERROR", "产品亮度必须在 50%–200% 之间。")
     for overlay in (logo, watermark):
         if overlay is not None and not isinstance(overlay, Image.Image):
             raise AppError("VALIDATION_ERROR", "Logo 和水印必须是图片。")
@@ -271,7 +287,7 @@ def compose(
     below = bool(LAYOUT_PROFILE["watermark"].get("below_product"))
     if watermark is not None and below:
         _place_watermark(canvas, watermark)
-    _place_product(canvas, foreground)
+    _place_product(canvas, foreground, brightness)
     if watermark is not None and not below:
         _place_watermark(canvas, watermark)
     if logo is not None:

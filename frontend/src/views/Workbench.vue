@@ -24,7 +24,7 @@ defineOptions({ name: 'Workbench' })
 const router = useRouter()
 const route = useRoute()
 function freshSettings() {
-  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original' }
+  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original', brightness: 100 }
 }
 const settingsBySource = { single: freshSettings(), folder: freshSettings() }
 const draft = reactive({
@@ -251,7 +251,7 @@ function changeMode(mode: 'uniform' | 'per_directory') {
 }
 function changeSource(source: 'folder' | 'single') {
   if (locked.value || draft.source === source) return
-  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio }
+  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio, brightness: draft.brightness }
   Object.assign(draft, settingsBySource[source])
   showLayout.value = false
   draft.source = source
@@ -290,7 +290,7 @@ async function createPlan(automatic = false) {
     ...(productMode.value ? { product_mode: true, products: selectedProducts.value } : {}),
     material_mode: draft.source === 'single' ? 'uniform' : draft.materialMode,
     globals: draft.globals, overrides: activeOverrides.value,
-    ratio: draft.ratio, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
+    ratio: draft.ratio, brightness: draft.brightness, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
   }, result => { plan.value = result })
 }
 async function submitJob() {
@@ -593,6 +593,9 @@ const roles: Role[] = ['background', 'logo', 'watermark']
             <div class="segmented" :class="{ 'slide-choice': (capabilities?.ratios.length ?? 0) >= 2, triple: capabilities?.ratios.length === 3 }" :aria-label="tr('画布比例')"><button v-for="ratio in capabilities?.ratios" :key="ratio" :class="{ selected: draft.ratio === ratio }" :aria-pressed="draft.ratio === ratio" :disabled="locked" @click="draft.ratio = ratio">{{ ratio === 'original' ? tr('原图') : ratio }}</button></div>
           </div>
           <p class="muted">{{ tr('输出 PNG ·') }} {{ draft.ratio === 'original' ? tr('保留原图尺寸') : tr('扩展画布，保留完整前景') }}</p>
+          <div class="split"><strong>{{ t('产品亮度', 'Product brightness') }}<small class="muted"> {{ draft.brightness }}%</small></strong>
+            <input class="brightness-range" type="range" min="50" max="200" step="5" v-model.number="draft.brightness" :disabled="locked" :aria-label="t('产品亮度', 'Product brightness')" />
+          </div>
           <details v-if="capabilities"><summary>{{ tr('Logo 与水印位置') }}</summary><p>{{ t('Logo：左上角，宽 ', 'Logo: top left, width ') }}{{ capabilities.layout_profile.logo.width_fraction * 100 }}{{ t('%，左边距 ', '%, left margin ') }}{{ capabilities.layout_profile.logo.margin_x_fraction * 100 }}{{ t('%、上边距 ', '%, top margin ') }}{{ capabilities.layout_profile.logo.margin_y_fraction * 100 }}{{ t('%；水印：居中，宽 ', '%; watermark: centred, width ') }}{{ capabilities.layout_profile.watermark.width_fraction * 100 }}{{ t('%，在商品上方；商品：最大 ', '%, over the product; product: max ') }}{{ capabilities.layout_profile.product.max_width_fraction * 100 }}%×{{ capabilities.layout_profile.product.max_height_fraction * 100 }}{{ t('%，垂直中心 ', '%, vertical centre ') }}{{ capabilities.layout_profile.product.center_y_fraction * 100 }}%</p><small>{{ capabilities.layout_profile.id }}</small></details>
         </div>
       </section>

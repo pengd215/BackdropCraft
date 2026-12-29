@@ -472,7 +472,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 - 目录覆盖中省略某项等价 inherit，显式 null 非法。默认配置中的 null 与覆盖项的 inherit 不混用。
 - 覆盖只能针对 completed scan 内存在的子目录；根目录 `.` 不可单独覆盖，直接修改 globals。重复目录或大小写归一后重名返回 422。
 - 每项独立应用“最近祖先覆盖 → 全局默认”；当前目录设置同时作用于后代。禁止按目录名称模糊匹配。
-- 每个任务只有一个 ratio。位置、透明度、边距由 capabilities 的 layout_profile 决定，本版请求不开放编辑参数。
+- 每个任务只有一个 ratio 与 brightness（50–200，默认 100）。Logo/水印的位置、尺寸、透明度由 capabilities 的 layout_profile 固定，本版不开放编辑；水印会自动按覆盖区域明暗切换对比色。
 
 ### 7.2 POST /plans
 
@@ -504,6 +504,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
     }
   ],
   "ratio": "4:3",
+  "brightness": 100,
   "output_format": "png",
   "skip_policy": "never",
   "expected_capabilities_revision": 1
@@ -524,6 +525,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   },
   "overrides": [],
   "ratio": "original",
+  "brightness": 100,
   "output_format": "png",
   "skip_policy": "never",
   "expected_capabilities_revision": 1
@@ -585,9 +587,10 @@ ready 示例：
   },
   "snapshot": {
     "ratio": "4:3",
+    "brightness": 100,
     "output_format": "png",
     "composition_policy": "expand_canvas",
-    "layout_profile_id": "layout-draft-v1",
+    "layout_profile_id": "layout-product-v2",
     "model_id": "example-installed-model",
     "model_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "pipeline_version": "pipeline-design-v1",

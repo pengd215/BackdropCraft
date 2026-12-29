@@ -189,6 +189,7 @@ def execute_item(jobs, session, claimed, selected, attempt_id):
             logo=images.get("logo"),
             watermark=images.get("watermark"),
             max_pixels=settings.output_pixels,
+            brightness=request.get("brightness", 100) / 100,
         )
         stack.callback(result.close)
         if result.size != (frozen["output_width"], frozen["output_height"]):

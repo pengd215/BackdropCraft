@@ -420,6 +420,7 @@ button.copy-path.copied, button.copy-path.copied:hover { color: var(--success); 
 .rule-field + .rule-field { border-top: 1px solid #e9edf4; }
 .rule-field > .asset-field { border-top: 0; padding-block: 4px; }
 .inherited-color { display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; border-radius: 50%; border: 1px solid #1b273e30; }
+.workbench .brightness-range { width: 100%; max-width: 320px; accent-color: var(--blue); }
 .workbench .slide-choice {
   --pad: 3px;
   --choices: 2;
