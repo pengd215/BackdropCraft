@@ -94,7 +94,7 @@ export interface ResolvedDirectory {
 }
 export interface Issue { issue_id: string; severity: 'blocking' | 'warning' | 'info'; scope: string; code: string; message: string; relative_path: string | null; field: string | null }
 export interface Snapshot {
-  ratio?: string; output_format?: string; composition_policy?: string; layout_profile_id?: string
+  ratio?: string; brightness?: number; output_format?: string; composition_policy?: string; layout_profile_id?: string
   model_id?: string | null; model_digest?: string | null; pipeline_version?: string; model_metadata?: Record<string, unknown> | null
 }
 export interface Plan {

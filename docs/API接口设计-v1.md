@@ -221,6 +221,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 | GET | `/plans/{plan_id}` | 200 | 计划状态与摘要 |
 | GET | `/plans/{plan_id}/directories` | 200 | 目录实际生效规则 |
 | GET | `/plans/{plan_id}/issues` | 200 | 分页预检问题与素材排除说明 |
+| GET | `/plans/{plan_id}/brightness-preview?brightness=` | 200 | 按首张可处理图片生成亮度预览 PNG（只读） |
 | POST | `/jobs` | 201 | 消费计划并持久化入队 |
 | GET | `/jobs` | 200 | 任务列表 |
 | GET | `/jobs/{job_id}` | 200 | 任务详情和当前进度 |
@@ -642,6 +643,10 @@ invalid 表示存在业务阻断项，failed 表示计划准备发生系统性�
 分页；可选 severity=`blocking|warning|info`。条目为 `issue_id`、`severity`、`scope`（plan/directory/item）、`code`、`message`、`relative_path: string|null`、`field: string|null`。
 
 素材排除为 info `ASSET_EXCLUDED`，不透明叠加素材为 warning `OPAQUE_OVERLAY`，单图预知失败为 warning 并保留图片；目录不完整、源清单失效、目标冲突、缺背景、模型缺失为 blocking。准备阶段也可查询当前已发现 issues，但直到终态不能据其数量推断可提交。
+
+### 7.7 GET /plans/{plan_id}/brightness-preview
+
+按计划中第一张可处理图片（跳过 preflight 失败与已验证/受保护的成品）生成亮度预览，仅返回 `image/png`，不创建成品、不占用输出预留、不写数据库。`brightness` 为 50–200 的整数百分比；同一计划复用抠图与素材缓存，滑杆变化只重新合成。计划必须处于 `ready`；未启用模型返回 503 `MODEL_NOT_READY`，原图/素材已变动返回 409 `PREVIEW_UNAVAILABLE`。提交任务成功后服务端释放预览缓存与临时模型会话。
 
 ## 8. 创建任务、状态与进度
 
