@@ -24,6 +24,7 @@ from .model_setup import ModelSetup
 from .paths import checked_local_path
 from .plan_models import GlobalMaterials, PlanRequest, ScanRequest
 from .preparation import PreparationService
+from .preview import PreviewService
 from .security import COOKIE_NAME, Sessions
 from .storage import Store, read_import
 from .updates import TAG, Updates
@@ -186,7 +187,7 @@ class ModelChoice(StrictModel):
 class MaterialPreset(StrictModel):
     name: Annotated[str, Field(min_length=1, max_length=40)]
     globals: GlobalMaterials
-    ratio: Literal["original", "4:3"]
+    ratio: Literal["original", "1:1", "4:3"]
 
     @field_validator("name")
     @classmethod
@@ -256,6 +257,8 @@ def create_app(settings: Settings) -> FastAPI:
             stack.push_async_callback(run_in_threadpool, lease.close)
             app.state.store = await run_in_threadpool(Store, settings)
             app.state.updates = Updates(app.state.store)
+            app.state.preview = await run_in_threadpool(PreviewService, app.state.store)
+            stack.push_async_callback(run_in_threadpool, app.state.preview.release)
             app.state.runtime = await run_in_threadpool(WorkerRuntime, app.state.store)
             stack.push_async_callback(run_in_threadpool, app.state.runtime.close)
             app.state.jobs = app.state.runtime.jobs
@@ -566,6 +569,13 @@ def create_app(settings: Settings) -> FastAPI:
             plan_id, "plan", "directories", **page_query(request, {"parent_path"})
         )
 
+    @app.get(f"{API}/plans/{{plan_id}}/brightness-preview")
+    async def brightness_preview(plan_id: str, request: Request, brightness: int = 100):
+        content = await run_in_threadpool(request.app.state.preview.render, plan_id, brightness)
+        return Response(
+            content=content, media_type="image/png", headers={"Cache-Control": "no-store"}
+        )
+
     @app.get(f"{API}/plans/{{plan_id}}/issues")
     def plan_issues(plan_id: str, request: Request):
         return request.app.state.preparation.list_records(
@@ -581,6 +591,7 @@ def create_app(settings: Settings) -> FastAPI:
             operation_scope(request),
             request.state.request_id,
         )
+        app.state.preview.release()
         app.state.runtime.notify()
         headers = {"Location": f"{API}/jobs/{metadata['job_id']}"}
         if replayed:

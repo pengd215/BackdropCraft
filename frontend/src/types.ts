@@ -34,9 +34,27 @@ export interface Capabilities {
   composition_policy: string
   layout_profile: {
     id: string
-    logo: { anchor: string; width_fraction: number; opacity: number }
-    watermark: { anchor: string; width_fraction: number; opacity: number }
-    margin_fraction_of_short_side: number
+    product: {
+      max_width_fraction: number
+      max_height_fraction: number
+      center_x_fraction: number
+      center_y_fraction: number
+    }
+    logo: {
+      anchor: string
+      width_fraction: number
+      margin_x_fraction: number
+      margin_y_fraction: number
+      opacity: number
+    }
+    watermark: {
+      anchor: string
+      width_fraction: number
+      center_x_fraction: number
+      center_y_fraction: number
+      opacity: number
+      below_product: boolean
+    }
   }
   limits: { upload_bytes: number; input_pixels: number; output_pixels: number; scan_candidates: number; page_size_max: number }
   features: { cancel: boolean; retry: boolean; incremental_skip: boolean }
@@ -76,7 +94,7 @@ export interface ResolvedDirectory {
 }
 export interface Issue { issue_id: string; severity: 'blocking' | 'warning' | 'info'; scope: string; code: string; message: string; relative_path: string | null; field: string | null }
 export interface Snapshot {
-  ratio?: string; output_format?: string; composition_policy?: string; layout_profile_id?: string
+  ratio?: string; brightness?: number; output_format?: string; composition_policy?: string; layout_profile_id?: string
   model_id?: string | null; model_digest?: string | null; pipeline_version?: string; model_metadata?: Record<string, unknown> | null
 }
 export interface Plan {

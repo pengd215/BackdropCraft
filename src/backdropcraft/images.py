@@ -4,16 +4,36 @@ import warnings
 from dataclasses import dataclass
 from io import BytesIO
 
-from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageCms, ImageEnhance, ImageOps, UnidentifiedImageError
 
 from .errors import AppError
 
 LAYOUT_PROFILE = {
-    "id": "layout-draft-v1",
-    "margin_fraction_of_short_side": 0.03,
-    "logo": {"anchor": "top_right", "width_fraction": 0.12, "opacity": 1.0},
-    "watermark": {"anchor": "bottom_right", "width_fraction": 0.20, "opacity": 0.25},
+    "id": "layout-product-v2",
+    "product": {
+        "max_width_fraction": 0.62,
+        "max_height_fraction": 0.58,
+        "center_x_fraction": 0.50,
+        "center_y_fraction": 0.57,
+    },
+    "logo": {
+        "anchor": "top_left",
+        "width_fraction": 0.24,
+        "margin_x_fraction": 0.06,
+        "margin_y_fraction": 0.035,
+        "opacity": 1.0,
+    },
+    "watermark": {
+        "anchor": "center",
+        "width_fraction": 0.41,
+        "center_x_fraction": 0.50,
+        "center_y_fraction": 0.482,
+        "opacity": 0.12,
+        "faint_alpha_max": 64,
+        "below_product": False,
+    },
 }
+_OVERLAY_MAX_HEIGHT_FRACTION = 0.90
 _ALLOWED_FORMATS = {"JPEG", "PNG", "BMP", "WEBP"}
 
 
@@ -133,10 +153,14 @@ def canvas_size(
     _check_pixels(width, height, max_pixels)
     if ratio == "original":
         return width, height
+    if ratio == "1:1":
+        side = max(width, height)
+        _check_pixels(side, side, max_pixels)
+        return side, side
     if ratio != "4:3":
         raise AppError(
             "VALIDATION_ERROR",
-            "当前仅支持 original 和 4:3 比例。",
+            "当前仅支持 original、1:1 和 4:3 比例。",
             details=[{"field": "/ratio", "reason": "unsupported_ratio"}],
         )
     factor = max((width + 3) // 4, (height + 2) // 3)
@@ -145,28 +169,84 @@ def canvas_size(
     return size
 
 
-def _place_overlay(canvas: Image.Image, overlay: Image.Image, role: str) -> None:
-    profile = LAYOUT_PROFILE[role]
+def _trimmed(image: Image.Image) -> Image.Image:
+    """Drop transparent padding so authored overlay/asset placements stay honest."""
+    rgba = image.convert("RGBA")
+    box = rgba.getchannel("A").getbbox()
+    return rgba.crop(box) if box is not None else rgba
+
+
+def _resized_layer(overlay: Image.Image, target_width: int, max_height: int, opacity: float):
+    layer = _trimmed(overlay)
+    scale = min(target_width / layer.width, max_height / layer.height)
+    size = (max(1, round(layer.width * scale)), max(1, round(layer.height * scale)))
+    layer = layer.resize(size, Image.Resampling.LANCZOS)
+    if opacity != 1:
+        layer.putalpha(layer.getchannel("A").point([round(a * opacity) for a in range(256)]))
+    return layer
+
+
+def _place_logo(canvas: Image.Image, overlay: Image.Image) -> None:
+    profile = LAYOUT_PROFILE["logo"]
     width, height = canvas.size
-    margin = min(
-        round(min(width, height) * LAYOUT_PROFILE["margin_fraction_of_short_side"]),
-        (width - 1) // 2,
-        (height - 1) // 2,
+    layer = _resized_layer(
+        overlay,
+        max(1, round(width * profile["width_fraction"])),
+        max(1, round(height * _OVERLAY_MAX_HEIGHT_FRACTION)),
+        profile["opacity"],
     )
-    box_width = min(width - 2 * margin, max(1, round(width * profile["width_fraction"])))
-    box_height = height - 2 * margin
-    if overlay.width * box_height >= overlay.height * box_width:
-        size = (box_width, max(1, overlay.height * box_width // overlay.width))
-    else:
-        size = (max(1, overlay.width * box_height // overlay.height), box_height)
-    layer = overlay.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-    if profile["opacity"] != 1:
-        layer.putalpha(
-            layer.getchannel("A").point([round(a * profile["opacity"]) for a in range(256)])
-        )
-    x = width - margin - layer.width
-    y = margin if profile["anchor"] == "top_right" else height - margin - layer.height
-    canvas.alpha_composite(layer, (x, y))
+    x = min(round(width * profile["margin_x_fraction"]), max(0, width - layer.width))
+    y = min(round(height * profile["margin_y_fraction"]), max(0, height - layer.height))
+    canvas.alpha_composite(layer, (max(0, x), max(0, y)))
+
+
+def _place_watermark(canvas: Image.Image, overlay: Image.Image) -> None:
+    profile = LAYOUT_PROFILE["watermark"]
+    width, height = canvas.size
+    rgba = overlay.convert("RGBA")
+    # Pre-faded watermark sheets (like the designed fixed-position PNG) stay as authored;
+    # an opaque mark would cover the product, so it is faded before compositing.
+    faint = rgba.getchannel("A").getextrema()[1] <= profile["faint_alpha_max"]
+    layer = _resized_layer(
+        rgba,
+        max(1, round(width * profile["width_fraction"])),
+        max(1, round(height * _OVERLAY_MAX_HEIGHT_FRACTION)),
+        1.0 if faint else profile["opacity"],
+    )
+    x = max(
+        0, min(round(width * profile["center_x_fraction"] - layer.width / 2), width - layer.width)
+    )
+    y = max(
+        0,
+        min(round(height * profile["center_y_fraction"] - layer.height / 2), height - layer.height),
+    )
+    backdrop = canvas.crop((x, y, x + layer.width, y + layer.height)).convert("L")
+    dark = backdrop.point(lambda value: 255 if value < 128 else 0)
+    colour = layer.convert("RGB")
+    lighter = Image.blend(colour, Image.new("RGB", colour.size, (255, 255, 255)), 0.72)
+    target = Image.composite(lighter, colour, dark).convert("RGBA")
+    target.putalpha(layer.getchannel("A"))
+    canvas.alpha_composite(target, (x, y))
+
+
+def _place_product(canvas: Image.Image, foreground: Image.Image, brightness: float) -> None:
+    profile = LAYOUT_PROFILE["product"]
+    width, height = canvas.size
+    layer = _trimmed(foreground)
+    scale = min(
+        width * profile["max_width_fraction"] / layer.width,
+        height * profile["max_height_fraction"] / layer.height,
+    )
+    size = (max(1, round(layer.width * scale)), max(1, round(layer.height * scale)))
+    layer = layer.resize(size, Image.Resampling.LANCZOS)
+    if brightness != 1.0:
+        layer = ImageEnhance.Brightness(layer).enhance(brightness)
+    x = round(width * profile["center_x_fraction"] - size[0] / 2)
+    y = round(height * profile["center_y_fraction"] - size[1] / 2)
+    canvas.alpha_composite(
+        layer,
+        (max(0, min(x, width - size[0])), max(0, min(y, height - size[1]))),
+    )
 
 
 def compose(
@@ -176,11 +256,17 @@ def compose(
     logo: Image.Image | None = None,
     watermark: Image.Image | None = None,
     max_pixels: int = 48000000,
+    brightness: float = 1.0,
 ) -> Image.Image:
     """Compose normalized assets; foreground must already be a real RGBA cutout."""
     size = canvas_size(*foreground.size, ratio, max_pixels)
     if foreground.mode != "RGBA":
         raise AppError("VALIDATION_ERROR", "前景必须是已完成抠图的 RGBA 图片。")
+    if isinstance(brightness, bool) or not isinstance(brightness, (int, float)):
+        raise AppError("VALIDATION_ERROR", "产品亮度必须是数字。")
+    brightness = float(brightness)
+    if not 0.5 <= brightness <= 2.0:
+        raise AppError("VALIDATION_ERROR", "产品亮度必须在 50%–200% 之间。")
     for overlay in (logo, watermark):
         if overlay is not None and not isinstance(overlay, Image.Image):
             raise AppError("VALIDATION_ERROR", "Logo 和水印必须是图片。")
@@ -198,10 +284,12 @@ def compose(
     else:
         raise AppError("VALIDATION_ERROR", "背景必须是 #RRGGBB 或图片。")
     canvas.info.clear()
-    offset = ((size[0] - foreground.width) // 2, (size[1] - foreground.height) // 2)
-    canvas.alpha_composite(foreground, offset)
+    below = bool(LAYOUT_PROFILE["watermark"].get("below_product"))
+    if watermark is not None and below:
+        _place_watermark(canvas, watermark)
+    _place_product(canvas, foreground, brightness)
+    if watermark is not None and not below:
+        _place_watermark(canvas, watermark)
     if logo is not None:
-        _place_overlay(canvas, logo, "logo")
-    if watermark is not None:
-        _place_overlay(canvas, watermark, "watermark")
+        _place_logo(canvas, logo)
     return canvas

@@ -75,6 +75,40 @@ def execute(app, session=None):
     return jobs.get(claimed["job_id"])
 
 
+def test_batch_brightness_reaches_compositor(api, tmp_path, monkeypatch):
+    app, client = api
+    upload = post_file(client).json()
+    payload = plan_payload(tmp_path, {"kind": "single", "upload_id": upload["upload_id"]})
+    payload["brightness"] = 150
+    plan = completed(app, client, post(client, "plans", payload))
+    assert plan["status"] == "ready", plan
+    assert plan["snapshot"]["brightness"] == 150
+    response = post(
+        client,
+        "jobs",
+        {
+            "plan_id": plan["plan_id"],
+            "expected_plan_revision": plan["revision"],
+            "acknowledge_warning_ids": [],
+        },
+    )
+    assert response.status_code == 201, response.text
+    recorded = []
+    original = worker.compose
+
+    def spy(*args, **kwargs):
+        recorded.append(kwargs.get("brightness"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(worker, "compose", spy)
+    jobs = app.state.jobs
+    claimed = jobs.claim_run()
+    assert claimed is not None
+    worker.run_claimed(jobs, Session(), claimed, threading.Event())
+    assert recorded == [1.5]
+    assert jobs.get(claimed["job_id"])["status"] == "completed"
+
+
 def test_real_writer_job_media_stats_and_history(api, tmp_path):
     app, client = api
     accepted = enqueue(app, client, tmp_path)

@@ -109,7 +109,8 @@ class PlanRequest(StrictModel):
     material_mode: Literal["uniform", "per_directory"]
     globals: GlobalMaterials
     overrides: Annotated[list[DirectoryOverride], Field(max_length=9999)]
-    ratio: Literal["original", "4:3"]
+    ratio: Literal["original", "1:1", "4:3"]
+    brightness: Annotated[int, Field(ge=50, le=200)] = 100
     output_format: Literal["png"]
     skip_policy: Literal["never"]
     expected_capabilities_revision: Annotated[int, Field(gt=0)]

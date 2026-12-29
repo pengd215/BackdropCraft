@@ -561,6 +561,7 @@ def build_plan(
         },
         "snapshot": {
             "ratio": payload["ratio"],
+            "brightness": payload.get("brightness", 100),
             "output_format": payload["output_format"],
             "composition_policy": "expand_canvas",
             "layout_profile_id": LAYOUT_PROFILE["id"],

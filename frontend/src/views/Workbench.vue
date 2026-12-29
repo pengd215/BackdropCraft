@@ -24,7 +24,7 @@ defineOptions({ name: 'Workbench' })
 const router = useRouter()
 const route = useRoute()
 function freshSettings() {
-  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original' }
+  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original', brightness: 100, tuneBrightness: false }
 }
 const settingsBySource = { single: freshSettings(), folder: freshSettings() }
 const draft = reactive({
@@ -251,7 +251,7 @@ function changeMode(mode: 'uniform' | 'per_directory') {
 }
 function changeSource(source: 'folder' | 'single') {
   if (locked.value || draft.source === source) return
-  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio }
+  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio, brightness: draft.brightness, tuneBrightness: draft.tuneBrightness }
   Object.assign(draft, settingsBySource[source])
   showLayout.value = false
   draft.source = source
@@ -290,10 +290,74 @@ async function createPlan(automatic = false) {
     ...(productMode.value ? { product_mode: true, products: selectedProducts.value } : {}),
     material_mode: draft.source === 'single' ? 'uniform' : draft.materialMode,
     globals: draft.globals, overrides: activeOverrides.value,
-    ratio: draft.ratio, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
+    ratio: draft.ratio, brightness: draft.tuneBrightness ? draft.brightness : 100, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
   }, result => { plan.value = result })
 }
+const previewOpen = ref(false)
+const previewBrightness = ref(100)
+const previewLoading = ref(false)
+const previewFailed = ref('')
+const previewVersion = ref(0)
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewConfirmed = false
+const previewUrl = computed(() => {
+  if (!previewOpen.value || !plan.value) return ''
+  return '/api/v1/plans/' + encodeURIComponent(plan.value.plan_id) + '/brightness-preview?brightness=' + previewBrightness.value + '&v=' + previewVersion.value
+})
+function openBrightnessPreview() {
+  if (!plan.value) return
+  previewBrightness.value = draft.brightness
+  previewOpen.value = true
+  previewFailed.value = ''
+  previewLoading.value = true
+  previewVersion.value++
+}
+function closeBrightnessPreview() {
+  previewOpen.value = false
+  previewConfirmed = false
+  previewFailed.value = ''
+  if (previewTimer) clearTimeout(previewTimer)
+}
+function schedulePreview() {
+  if (!previewOpen.value) return
+  previewLoading.value = true
+  previewFailed.value = ''
+  if (previewTimer) clearTimeout(previewTimer)
+  previewTimer = setTimeout(() => { previewVersion.value++ }, 250)
+}
+function previewLoaded() { previewLoading.value = false }
+function previewFailedToLoad() {
+  previewLoading.value = false
+  previewFailed.value = t('预览生成失败，请确认模型已就绪后重试。', 'Preview failed. Check that the model is ready and retry.')
+}
+async function confirmBrightness() {
+  const current = plan.value
+  if (!current) return
+  const chosen = previewBrightness.value
+  previewOpen.value = false
+  previewConfirmed = true
+  const frozen = Number(current.snapshot?.brightness ?? 100)
+  if (frozen !== chosen) {
+    draft.brightness = chosen
+    await createPlan(true)
+  } else {
+    autoSubmit = false
+    await doSubmitJob()
+  }
+}
+
 async function submitJob() {
+  if (!canSubmit.value || locked.value || !plan.value) return
+  if (draft.tuneBrightness && !previewConfirmed) {
+    autoSubmit = false
+    openBrightnessPreview()
+    return
+  }
+  await doSubmitJob()
+}
+
+async function doSubmitJob() {
+
   if (!canSubmit.value || locked.value || !plan.value) return
   autoSubmit = false
   const current = plan.value
@@ -302,6 +366,7 @@ async function submitJob() {
     acknowledge_warning_ids: warnings.value.map(issue => issue.issue_id),
     ...(productMode.value && existingAction.value ? { existing_action: existingAction.value } : {}),
   }, async result => {
+    previewConfirmed = false
     plan.value = { ...current, status: 'consumed', job_id: result.job_id }
     await router.push(`/jobs/${id(result.job_id)}`)
   })
@@ -590,10 +655,13 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         <div v-else :key="draft.source" class="material-fields"><AssetField v-for="role in roles" :key="role" :role="role" :model-value="draft.globals[role]" :disabled="locked" @update:model-value="setGlobal(role, $event)" @busy="assetBusy[role] = $event" /></div>
         <div class="output-settings">
           <div class="split"><strong>{{ tr('画布比例') }}<small v-if="perDirectory" class="muted"> {{ tr('· 整批') }}</small></strong>
-            <div class="segmented" :class="{ 'slide-choice': capabilities?.ratios.length === 2 }" :aria-label="tr('画布比例')"><button v-for="ratio in capabilities?.ratios" :key="ratio" :class="{ selected: draft.ratio === ratio }" :aria-pressed="draft.ratio === ratio" :disabled="locked" @click="draft.ratio = ratio">{{ ratio === 'original' ? tr('原图') : ratio }}</button></div>
+            <div class="segmented" :class="{ 'slide-choice': (capabilities?.ratios.length ?? 0) >= 2, triple: capabilities?.ratios.length === 3 }" :aria-label="tr('画布比例')"><button v-for="ratio in capabilities?.ratios" :key="ratio" :class="{ selected: draft.ratio === ratio }" :aria-pressed="draft.ratio === ratio" :disabled="locked" @click="draft.ratio = ratio">{{ ratio === 'original' ? tr('原图') : ratio }}</button></div>
           </div>
           <p class="muted">{{ tr('输出 PNG ·') }} {{ draft.ratio === 'original' ? tr('保留原图尺寸') : tr('扩展画布，保留完整前景') }}</p>
-          <details v-if="capabilities"><summary>{{ tr('Logo 与水印位置') }}</summary><p v-for="role in (['logo', 'watermark'] as const)" :key="role">{{ role === 'logo' ? 'Logo' : tr('水印') }}：{{ label(capabilities.layout_profile[role].anchor) }}{{ tr('，宽度') }} {{ capabilities.layout_profile[role].width_fraction * 100 }}{{ tr('%，不透明度') }} {{ capabilities.layout_profile[role].opacity * 100 }}%</p><p>{{ tr('边距：短边的') }} {{ capabilities.layout_profile.margin_fraction_of_short_side * 100 }}%</p><small>{{ capabilities.layout_profile.id }}</small></details>
+          <div class="split"><strong>{{ t('亮度调节', 'Brightness tuning') }}</strong>
+            <label class="tune-toggle"><input type="checkbox" v-model="draft.tuneBrightness" :disabled="locked" :aria-label="t('亮度调节', 'Brightness tuning')" /></label>
+          </div>
+          <details v-if="capabilities"><summary>{{ tr('Logo 与水印位置') }}</summary><p>{{ t('Logo：左上角，宽 ', 'Logo: top left, width ') }}{{ capabilities.layout_profile.logo.width_fraction * 100 }}{{ t('%，左边距 ', '%, left margin ') }}{{ capabilities.layout_profile.logo.margin_x_fraction * 100 }}{{ t('%、上边距 ', '%, top margin ') }}{{ capabilities.layout_profile.logo.margin_y_fraction * 100 }}{{ t('%；水印：居中，宽 ', '%; watermark: centred, width ') }}{{ capabilities.layout_profile.watermark.width_fraction * 100 }}{{ t('%，在商品上方；商品：最大 ', '%, over the product; product: max ') }}{{ capabilities.layout_profile.product.max_width_fraction * 100 }}%×{{ capabilities.layout_profile.product.max_height_fraction * 100 }}{{ t('%，垂直中心 ', '%, vertical centre ') }}{{ capabilities.layout_profile.product.center_y_fraction * 100 }}%</p><small>{{ capabilities.layout_profile.id }}</small></details>
         </div>
       </section>
     </div>
@@ -659,6 +727,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         <RouterLink v-if="plan?.job_id" :to="'/jobs/' + id(plan.job_id)" class="button primary">{{ t('查看已提交任务','View job') }}</RouterLink>
         <template v-else-if="plan?.status === 'ready' && !expired">
           <button class="quiet" :disabled="locked" @click="createPlan(false)">{{ t('重新检查','Check again') }}</button>
+          <button v-if="draft.tuneBrightness" class="quiet" :disabled="locked || !canSubmit" @click="openBrightnessPreview">{{ t('调节亮度','Adjust brightness') }}</button>
           <button v-if="needsDecision" class="primary" :disabled="locked || issuesLoaded !== plan.plan_id" @click="existingDialog?.show()">{{ t('确认已有成图','Review existing outputs') }}</button>
           <button v-else class="primary" :disabled="locked || !canSubmit" @click="submitJob">{{ command.busy.value ? t('正在提交…','Submitting…') : t('开始处理','Start processing') + ' · ' + ((plan.summary?.will_process ?? 0) + replacing) }}</button>
         </template>
@@ -667,10 +736,40 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         </button>
       </div>
     </div>
+    <div v-if="previewOpen" class="preview-overlay" role="dialog" aria-modal="true" :aria-label="t('确认产品亮度', 'Confirm product brightness')">
+      <section class="preview-dialog">
+        <h2>{{ t('确认产品亮度', 'Confirm product brightness') }}</h2>
+        <p class="muted">{{ t('使用第一张可处理的产品图预览。确认后，剩余图片按同一亮度产出到桌面或目标文件夹。', 'Preview uses the first processable product. After confirming, all images use this brightness.') }}</p>
+        <div class="preview-stage">
+          <img v-if="previewUrl" :src="previewUrl" alt="" @load="previewLoaded" @error="previewFailedToLoad" />
+          <span v-if="previewLoading" class="preview-status">{{ t('正在生成预览…', 'Rendering preview…') }}</span>
+          <span v-if="previewFailed" class="preview-status error">{{ previewFailed }}</span>
+        </div>
+        <label class="preview-slider"><strong>{{ t('产品亮度', 'Product brightness') }}</strong> <span>{{ previewBrightness }}%</span>
+          <input type="range" min="50" max="200" step="5" v-model.number="previewBrightness" @input="schedulePreview" :aria-label="t('产品亮度', 'Product brightness')" />
+        </label>
+        <div class="preview-actions">
+          <button class="quiet" @click="closeBrightnessPreview">{{ t('取消', 'Cancel') }}</button>
+          <button class="primary" :disabled="previewLoading || !!previewFailed" @click="confirmBrightness">{{ t('确认亮度并开始处理', 'Confirm and start') }}</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.tune-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin: 0; }
+.preview-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0f1b2d73; padding: 20px; }
+.preview-dialog { width: min(860px, 94vw); max-height: 92vh; overflow: auto; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 60px #0d1a2e3d; }
+.preview-dialog h2 { margin: 0 0 8px; font-size: 19px; }
+.preview-stage { position: relative; display: grid; place-items: center; margin: 14px 0; min-height: 220px; background: #f3f6fb; border-radius: 10px; }
+.preview-stage img { max-width: 100%; max-height: 52vh; object-fit: contain; }
+.preview-status { position: absolute; background: #ffffffe8; padding: 6px 12px; border-radius: 999px; font-size: 13px; color: #4a6087; }
+.preview-status.error { color: #b42318; }
+.preview-slider { display: grid; gap: 6px; font-size: 14px; }
+.preview-slider strong { font-weight: 600; }
+.preview-slider input { width: 100%; accent-color: var(--blue); }
+.preview-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .batch-options { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 10px 0; padding: 12px; background: #f5f8fe; border-radius: 9px; }
 .batch-options label { font-size: 13px; margin: 0; }
 .start-id { display: flex; gap: 8px; align-items: center; }

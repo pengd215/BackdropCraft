@@ -2,10 +2,22 @@ import time
 from importlib.metadata import version
 from pathlib import Path
 
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageFilter
 
 from .errors import AppError
 from .models import model_spec, verified_model_bytes
+
+# Studio-background cleanup: only applied when the border can be modelled as a smooth
+# surface and the product is clearly different from it. Busy backgrounds keep the
+# model's soft mask. Weights control the quadratic background fit and how far a pixel
+# may differ from it before it is treated as background (or floor shadow).
+_BG_BORDER_FRACTION = 0.02
+_BG_SAMPLE_LIMIT = 200_000
+_BG_MAX_RESIDUAL = 15.0
+_BG_MAX_DISTANCE = 60.0
+_PRODUCT_MIN_DISTANCE = 60.0
+_HARD_ALPHA = 0.5
+_FEATHER_FRACTION = 0.0006
 
 
 def _dependencies():
@@ -32,6 +44,113 @@ def _input_tensor(np, image, model):
     rgb_values -= model["normalize_mean"]
     rgb_values /= model["normalize_std"]
     return np.ascontiguousarray(rgb_values.transpose(2, 0, 1)[None], dtype=np.float32)
+
+
+def _background_design(xs, ys, width, height):
+    import numpy as np
+
+    x = np.asarray(xs, dtype=np.float64) / width
+    y = np.asarray(ys, dtype=np.float64) / height
+    return np.stack([np.ones_like(x), x, y, x * x, y * y, x * y], axis=1)
+
+
+def _fit_background(rgb):
+    """Least-squares quadratic surface through the border; smooth studio backdrops pass."""
+    import numpy as np
+
+    height, width = rgb.shape[:2]
+    band = max(4, round(min(height, width) * _BG_BORDER_FRACTION))
+    ys, xs = np.mgrid[0:height, 0:width]
+    edge = (ys < band) | (ys >= height - band) | (xs < band) | (xs >= width - band)
+    stride = max(1, round((edge.sum() / _BG_SAMPLE_LIMIT) ** 0.5))
+    sample = edge & (ys % stride == 0) & (xs % stride == 0)
+    if sample.sum() < 64:
+        return None
+    design = _background_design(xs[sample], ys[sample], width, height)
+    values = rgb[sample].astype(np.float64)
+    coefficients, *_ = np.linalg.lstsq(design, values, rcond=None)
+    residual = np.abs(design @ coefficients - values).max(axis=1)
+    # Border objects (a hand, a prop, a table edge) must not bend the background fit.
+    inliers = residual <= np.percentile(residual, 90)
+    if inliers.sum() < 64:
+        return None
+    coefficients, *_ = np.linalg.lstsq(design[inliers], values[inliers], rcond=None)
+    residual = np.abs(design @ coefficients - values).max(axis=1)
+    worst = float(np.percentile(residual[inliers], 95))
+    return coefficients, worst
+
+
+def _surface(coefficients, xs, ys, width, height):
+    import numpy as np
+
+    shape = np.shape(xs)
+    design = _background_design(np.ravel(xs), np.ravel(ys), width, height)
+    return (design @ coefficients).reshape(shape + (3,))
+
+
+def clean_alpha(image: Image.Image, mask: Image.Image) -> tuple[Image.Image, dict]:
+    """Turn a soft studio-background mask into a crisp, hole-free product matte.
+
+    Fits a quadratic colour surface to the border, clears pixels close to it (enclosed
+    holes, floor shadows, edge spill), then hardens the remaining alpha and feathers it
+    by about one pixel. Any uncertainty (non-smooth border, product colour close to the
+    background, source with alpha) leaves the original soft mask untouched.
+    """
+    import numpy as np
+
+    report = {"applied": False, "reason": "unchanged"}
+    if image.size != mask.size:
+        return mask.copy(), {**report, "reason": "size_mismatch"}
+    rgba = image.convert("RGBA")
+    source_alpha = np.asarray(rgba.getchannel("A"))
+    if int(source_alpha.min()) < 250:
+        return mask.copy(), {**report, "reason": "source_transparency"}
+    rgb = np.asarray(rgba.convert("RGB"))
+    fitted = _fit_background(rgb)
+    if fitted is None:
+        return mask.copy(), {**report, "reason": "border_too_small"}
+    coefficients, residual = fitted
+    if residual > _BG_MAX_RESIDUAL:
+        return mask.copy(), {
+            **report,
+            "reason": "non_uniform_border",
+            "border_residual": round(residual, 2),
+        }
+    alpha = np.asarray(mask).astype(np.float32) / 255.0
+    height, width = rgb.shape[:2]
+    grid = max(1, round((height * width / _BG_SAMPLE_LIMIT) ** 0.5))
+    grid_y, grid_x = np.mgrid[0:height:grid, 0:width:grid]
+    confident = alpha[grid_y, grid_x] >= 0.95
+    if not confident.any():
+        return mask.copy(), {**report, "reason": "empty_mask"}
+    product = rgb[grid_y[confident], grid_x[confident]].astype(np.float32)
+    backdrop = _surface(coefficients, grid_x[confident], grid_y[confident], width, height).astype(
+        np.float32
+    )
+    if float(np.median(np.linalg.norm(product - backdrop, axis=1))) < _PRODUCT_MIN_DISTANCE:
+        return mask.copy(), {**report, "reason": "product_near_background"}
+
+    rows = max(1, 1024 * 1024 // max(width, 1))
+    background_like = np.zeros((height, width), dtype=bool)
+    for top in range(0, height, rows):
+        bottom = min(height, top + rows)
+        block_y, block_x = np.mgrid[top:bottom, 0:width]
+        surface = _surface(coefficients, block_x, block_y, width, height).astype(np.float32)
+        distance = ((rgb[top:bottom].astype(np.float32) - surface) ** 2).sum(axis=2)
+        background_like[top:bottom] = distance <= _BG_MAX_DISTANCE**2
+
+    alpha[background_like] = 0.0
+    hard = ((alpha >= _HARD_ALPHA).astype(np.uint8)) * 255
+    edge = Image.fromarray(hard, "L")
+    feather = max(0.8, min(2.0, min(height, width) * _FEATHER_FRACTION))
+    edge = edge.filter(ImageFilter.GaussianBlur(feather))
+    final = ImageChops.multiply(edge, rgba.getchannel("A"))
+    return final, {
+        "applied": True,
+        "border_residual": round(residual, 2),
+        "feather_px": round(feather, 2),
+        "cleared_pixels": int(background_like.sum()),
+    }
 
 
 class CutoutSession:
@@ -121,9 +240,16 @@ class CutoutSession:
             ):
                 if alpha.getextrema()[1] == 0:
                     raise AppError("MODEL_OUTPUT_EMPTY", "没有检测到可见前景，未生成成品。", 422)
-                result = image.copy()
-                result.info.clear()
-                result.putalpha(alpha)
+                cleaned, matte_report = clean_alpha(image, alpha)
+                with cleaned:
+                    if cleaned.getextrema()[1] == 0:
+                        raise AppError(
+                            "MODEL_OUTPUT_EMPTY", "没有检测到可见前景，未生成成品。", 422
+                        )
+                    result = image.copy()
+                    result.info.clear()
+                    result.putalpha(cleaned)
+            self.runtime_details["matte_cleanup"] = matte_report
         except AppError:
             raise
         except Exception as error:

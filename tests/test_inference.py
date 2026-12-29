@@ -285,3 +285,71 @@ def test_real_cpu_pipeline_offline(tmp_path, monkeypatch, selection):
             ensure_ascii=False,
         )
     )
+
+
+def _studio_product():
+    from PIL import ImageDraw
+
+    size = (120, 120)
+    rgb = Image.new("RGB", size, (225, 230, 236))
+    draw = ImageDraw.Draw(rgb)
+    draw.rectangle((30, 30, 90, 90), fill=(24, 24, 24))
+    draw.ellipse((50, 50, 70, 70), fill=(225, 230, 236))
+    draw.rectangle((30, 90, 90, 104), fill=(202, 208, 214))
+    image = rgb.convert("RGBA")
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rectangle((28, 28, 92, 106), fill=255)
+    return image, mask
+
+
+def test_clean_alpha_clears_enclosed_background_and_shadow():
+    image, mask = _studio_product()
+    cleaned, report = inference.clean_alpha(image, mask)
+    assert report["applied"] is True
+    assert report["cleared_pixels"] > 0
+    assert cleaned.getpixel((60, 60)) == 0  # enclosed ring hole
+    assert cleaned.getpixel((60, 98)) == 0  # floor shadow
+    assert cleaned.getpixel((10, 10)) == 0  # outside
+    assert cleaned.getpixel((40, 40)) == 255  # solid product
+    assert cleaned.getpixel((85, 85)) == 255
+    partial = [
+        value for value, count in enumerate(cleaned.histogram()) if 0 < value < 255 and count
+    ]
+    assert partial, "edge feathering should leave a thin semi-transparent seam"
+    assert mask.getpixel((60, 60)) == 255, "input mask must not be mutated"
+
+
+def test_clean_alpha_skips_non_uniform_background():
+    image = Image.effect_noise((120, 120), 80).convert("RGB").convert("RGBA")
+    mask = Image.new("L", (120, 120), 255)
+    cleaned, report = inference.clean_alpha(image, mask)
+    assert report["applied"] is False
+    assert report["reason"] == "non_uniform_border"
+    assert cleaned.tobytes() == mask.tobytes()
+
+
+def test_clean_alpha_skips_products_close_to_the_background():
+    image = Image.new("RGBA", (64, 64), (236, 239, 242, 255))
+    mask = Image.new("L", (64, 64), 255)
+    cleaned, report = inference.clean_alpha(image, mask)
+    assert report["applied"] is False
+    assert report["reason"] == "product_near_background"
+    assert cleaned.tobytes() == mask.tobytes()
+
+
+def test_clean_alpha_skips_transparent_sources():
+    image = Image.new("RGBA", (64, 64), (10, 10, 10, 128))
+    mask = Image.new("L", (64, 64), 255)
+    cleaned, report = inference.clean_alpha(image, mask)
+    assert report["applied"] is False
+    assert report["reason"] == "source_transparency"
+    assert cleaned.tobytes() == mask.tobytes()
+
+
+def test_clean_alpha_requires_a_confident_foreground():
+    image, mask = _studio_product()
+    empty = Image.new("L", mask.size, 0)
+    cleaned, report = inference.clean_alpha(image, empty)
+    assert report["applied"] is False
+    assert report["reason"] == "empty_mask"
+    assert cleaned.tobytes() == empty.tobytes()

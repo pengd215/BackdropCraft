@@ -221,6 +221,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 | GET | `/plans/{plan_id}` | 200 | 计划状态与摘要 |
 | GET | `/plans/{plan_id}/directories` | 200 | 目录实际生效规则 |
 | GET | `/plans/{plan_id}/issues` | 200 | 分页预检问题与素材排除说明 |
+| GET | `/plans/{plan_id}/brightness-preview?brightness=` | 200 | 按首张可处理图片生成亮度预览 PNG（只读） |
 | POST | `/jobs` | 201 | 消费计划并持久化入队 |
 | GET | `/jobs` | 200 | 任务列表 |
 | GET | `/jobs/{job_id}` | 200 | 任务详情和当前进度 |
@@ -255,13 +256,32 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   "timezone": "Asia/Shanghai",
   "input_formats": ["jpeg", "png", "bmp", "webp"],
   "output_formats": ["png"],
-  "ratios": ["original", "4:3"],
+  "ratios": ["original", "1:1", "4:3"],
   "composition_policy": "expand_canvas",
   "layout_profile": {
-    "id": "layout-draft-v1",
-    "logo": {"anchor": "top_right", "width_fraction": 0.12, "opacity": 1.0},
-    "watermark": {"anchor": "bottom_right", "width_fraction": 0.20, "opacity": 0.25},
-    "margin_fraction_of_short_side": 0.03
+    "id": "layout-product-v2",
+    "product": {
+      "max_width_fraction": 0.62,
+      "max_height_fraction": 0.58,
+      "center_x_fraction": 0.50,
+      "center_y_fraction": 0.57
+    },
+    "logo": {
+      "anchor": "top_left",
+      "width_fraction": 0.24,
+      "margin_x_fraction": 0.06,
+      "margin_y_fraction": 0.035,
+      "opacity": 1.0
+    },
+    "watermark": {
+      "anchor": "center",
+      "width_fraction": 0.41,
+      "center_x_fraction": 0.50,
+      "center_y_fraction": 0.482,
+      "opacity": 0.12,
+      "faint_alpha_max": 64,
+      "below_product": false
+    }
   },
   "limits": {
     "upload_bytes": 26214400,
@@ -285,7 +305,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 
 - 以上限制和排版数值是接口示例/候选值，不是已经验收的配置。实现必须返回当前真实生效值；前端据此校验，不复制硬编码常量。
 - `model_ready` 表示已安装且完整性/兼容预检通过，不代表权重已经载入内存。未知模型标识返回 null，不用示例标识冒充安装事实。
-- 输出比例目前只把 original、4:3 纳入接口最小示例；1:1、3:4、16:9、9:16 是否启用取决于最终方案与 capabilities。
+- 输出比例目前在 capabilities 中提供 original、1:1、4:3；3:4、16:9、9:16 尚未启用。1:1 取原图宽高较大者作为正方形边长，主体按 fit 规则缩放。
 - 普通用户不能通过此接口设置端口、模型、线程或数据库路径。固定排版 profile 与模型/流水线版本在 plan 中快照。
 
 #### 工作台模型设置（v1.2.0 开发中）
@@ -453,7 +473,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 - 目录覆盖中省略某项等价 inherit，显式 null 非法。默认配置中的 null 与覆盖项的 inherit 不混用。
 - 覆盖只能针对 completed scan 内存在的子目录；根目录 `.` 不可单独覆盖，直接修改 globals。重复目录或大小写归一后重名返回 422。
 - 每项独立应用“最近祖先覆盖 → 全局默认”；当前目录设置同时作用于后代。禁止按目录名称模糊匹配。
-- 每个任务只有一个 ratio。位置、透明度、边距由 capabilities 的 layout_profile 决定，本版请求不开放编辑参数。
+- 每个任务只有一个 ratio 与 brightness（50–200，默认 100）。Logo/水印的位置、尺寸、透明度由 capabilities 的 layout_profile 固定，本版不开放编辑；水印会自动按覆盖区域明暗切换对比色。
 
 ### 7.2 POST /plans
 
@@ -485,6 +505,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
     }
   ],
   "ratio": "4:3",
+  "brightness": 100,
   "output_format": "png",
   "skip_policy": "never",
   "expected_capabilities_revision": 1
@@ -505,6 +526,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   },
   "overrides": [],
   "ratio": "original",
+  "brightness": 100,
   "output_format": "png",
   "skip_policy": "never",
   "expected_capabilities_revision": 1
@@ -566,9 +588,10 @@ ready 示例：
   },
   "snapshot": {
     "ratio": "4:3",
+    "brightness": 100,
     "output_format": "png",
     "composition_policy": "expand_canvas",
-    "layout_profile_id": "layout-draft-v1",
+    "layout_profile_id": "layout-product-v2",
     "model_id": "example-installed-model",
     "model_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "pipeline_version": "pipeline-design-v1",
@@ -620,6 +643,10 @@ invalid 表示存在业务阻断项，failed 表示计划准备发生系统性�
 分页；可选 severity=`blocking|warning|info`。条目为 `issue_id`、`severity`、`scope`（plan/directory/item）、`code`、`message`、`relative_path: string|null`、`field: string|null`。
 
 素材排除为 info `ASSET_EXCLUDED`，不透明叠加素材为 warning `OPAQUE_OVERLAY`，单图预知失败为 warning 并保留图片；目录不完整、源清单失效、目标冲突、缺背景、模型缺失为 blocking。准备阶段也可查询当前已发现 issues，但直到终态不能据其数量推断可提交。
+
+### 7.7 GET /plans/{plan_id}/brightness-preview
+
+按计划中第一张可处理图片（跳过 preflight 失败与已验证/受保护的成品）生成亮度预览，仅返回 `image/png`，不创建成品、不占用输出预留、不写数据库。`brightness` 为 50–200 的整数百分比；同一计划复用抠图与素材缓存，滑杆变化只重新合成。计划必须处于 `ready`；未启用模型返回 503 `MODEL_NOT_READY`，原图/素材已变动返回 409 `PREVIEW_UNAVAILABLE`。提交任务成功后服务端释放预览缓存与临时模型会话。
 
 ## 8. 创建任务、状态与进度
 
@@ -1065,7 +1092,7 @@ SQLite schema v4 升级到 v5 前使用一致性备份保留原数据库，数�
 不影响先搭接口结构，但对应功能正式验收前必须确认：
 
 - 取消、部分失败重试、中断恢复、增量跳过是否全部纳入一期。
-- 是否接受“扩展画布保留完整前景”；是否仅 PNG；除 original/4:3 外开放哪些比例。
+- 是否接受“扩展画布保留完整前景”；是否仅 PNG；除 original/1:1/4:3 外是否继续开放比例。
 - Logo/水印默认位置、宽度、透明度、边距；确认后锁定 layout_profile 版本。
 - 单图/画布/扫描数量上限与可接受处理耗时，应由真实机器与样本验证，不采用示例数值直接宣称性能。
 - 默认模型、具体权重版本与分发许可，以及 Windows/macOS/Win7 的实际支持矩阵。
