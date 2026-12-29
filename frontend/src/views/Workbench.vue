@@ -659,9 +659,8 @@ const roles: Role[] = ['background', 'logo', 'watermark']
           </div>
           <p class="muted">{{ tr('输出 PNG ·') }} {{ draft.ratio === 'original' ? tr('保留原图尺寸') : tr('扩展画布，保留完整前景') }}</p>
           <div class="split"><strong>{{ t('亮度调节', 'Brightness tuning') }}</strong>
-            <label class="tune-toggle"><input type="checkbox" v-model="draft.tuneBrightness" :disabled="locked" /> {{ t('先预览首张产品图，确认亮度后再产出', 'Preview the first product, confirm brightness, then run') }}</label>
+            <label class="tune-toggle"><input type="checkbox" v-model="draft.tuneBrightness" :disabled="locked" :aria-label="t('亮度调节', 'Brightness tuning')" /></label>
           </div>
-          <p v-if="draft.tuneBrightness" class="muted">{{ t('开启后不会直接产出：先用第一张可处理的产品图生成预览，确认后才写入桌面或目标文件夹。', 'When on, nothing is written until the first preview is confirmed. The batch then uses that brightness.') }}</p>
           <details v-if="capabilities"><summary>{{ tr('Logo 与水印位置') }}</summary><p>{{ t('Logo：左上角，宽 ', 'Logo: top left, width ') }}{{ capabilities.layout_profile.logo.width_fraction * 100 }}{{ t('%，左边距 ', '%, left margin ') }}{{ capabilities.layout_profile.logo.margin_x_fraction * 100 }}{{ t('%、上边距 ', '%, top margin ') }}{{ capabilities.layout_profile.logo.margin_y_fraction * 100 }}{{ t('%；水印：居中，宽 ', '%; watermark: centred, width ') }}{{ capabilities.layout_profile.watermark.width_fraction * 100 }}{{ t('%，在商品上方；商品：最大 ', '%, over the product; product: max ') }}{{ capabilities.layout_profile.product.max_width_fraction * 100 }}%×{{ capabilities.layout_profile.product.max_height_fraction * 100 }}{{ t('%，垂直中心 ', '%, vertical centre ') }}{{ capabilities.layout_profile.product.center_y_fraction * 100 }}%</p><small>{{ capabilities.layout_profile.id }}</small></details>
         </div>
       </section>
