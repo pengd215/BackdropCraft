@@ -258,10 +258,28 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   "ratios": ["original", "4:3"],
   "composition_policy": "expand_canvas",
   "layout_profile": {
-    "id": "layout-draft-v1",
-    "logo": {"anchor": "top_right", "width_fraction": 0.12, "opacity": 1.0},
-    "watermark": {"anchor": "bottom_right", "width_fraction": 0.20, "opacity": 0.25},
-    "margin_fraction_of_short_side": 0.03
+    "id": "layout-product-v2",
+    "product": {
+      "max_width_fraction": 0.62,
+      "max_height_fraction": 0.58,
+      "center_x_fraction": 0.50,
+      "center_y_fraction": 0.57
+    },
+    "logo": {
+      "anchor": "top_left",
+      "width_fraction": 0.24,
+      "margin_x_fraction": 0.06,
+      "margin_y_fraction": 0.035,
+      "opacity": 1.0
+    },
+    "watermark": {
+      "anchor": "center",
+      "width_fraction": 0.41,
+      "center_x_fraction": 0.50,
+      "center_y_fraction": 0.482,
+      "opacity": 1.0,
+      "below_product": true
+    }
   },
   "limits": {
     "upload_bytes": 26214400,

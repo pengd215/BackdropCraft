@@ -9,11 +9,30 @@ from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 from .errors import AppError
 
 LAYOUT_PROFILE = {
-    "id": "layout-draft-v1",
-    "margin_fraction_of_short_side": 0.03,
-    "logo": {"anchor": "top_right", "width_fraction": 0.12, "opacity": 1.0},
-    "watermark": {"anchor": "bottom_right", "width_fraction": 0.20, "opacity": 0.25},
+    "id": "layout-product-v2",
+    "product": {
+        "max_width_fraction": 0.62,
+        "max_height_fraction": 0.58,
+        "center_x_fraction": 0.50,
+        "center_y_fraction": 0.57,
+    },
+    "logo": {
+        "anchor": "top_left",
+        "width_fraction": 0.24,
+        "margin_x_fraction": 0.06,
+        "margin_y_fraction": 0.035,
+        "opacity": 1.0,
+    },
+    "watermark": {
+        "anchor": "center",
+        "width_fraction": 0.41,
+        "center_x_fraction": 0.50,
+        "center_y_fraction": 0.482,
+        "opacity": 1.0,
+        "below_product": True,
+    },
 }
+_OVERLAY_MAX_HEIGHT_FRACTION = 0.90
 _ALLOWED_FORMATS = {"JPEG", "PNG", "BMP", "WEBP"}
 
 
@@ -145,28 +164,70 @@ def canvas_size(
     return size
 
 
-def _place_overlay(canvas: Image.Image, overlay: Image.Image, role: str) -> None:
-    profile = LAYOUT_PROFILE[role]
+def _trimmed(image: Image.Image) -> Image.Image:
+    """Drop transparent padding so authored overlay/asset placements stay honest."""
+    rgba = image.convert("RGBA")
+    box = rgba.getchannel("A").getbbox()
+    return rgba.crop(box) if box is not None else rgba
+
+
+def _resized_layer(overlay: Image.Image, target_width: int, max_height: int, opacity: float):
+    layer = _trimmed(overlay)
+    scale = min(target_width / layer.width, max_height / layer.height)
+    size = (max(1, round(layer.width * scale)), max(1, round(layer.height * scale)))
+    layer = layer.resize(size, Image.Resampling.LANCZOS)
+    if opacity != 1:
+        layer.putalpha(layer.getchannel("A").point([round(a * opacity) for a in range(256)]))
+    return layer
+
+
+def _place_logo(canvas: Image.Image, overlay: Image.Image) -> None:
+    profile = LAYOUT_PROFILE["logo"]
     width, height = canvas.size
-    margin = min(
-        round(min(width, height) * LAYOUT_PROFILE["margin_fraction_of_short_side"]),
-        (width - 1) // 2,
-        (height - 1) // 2,
+    layer = _resized_layer(
+        overlay,
+        max(1, round(width * profile["width_fraction"])),
+        max(1, round(height * _OVERLAY_MAX_HEIGHT_FRACTION)),
+        profile["opacity"],
     )
-    box_width = min(width - 2 * margin, max(1, round(width * profile["width_fraction"])))
-    box_height = height - 2 * margin
-    if overlay.width * box_height >= overlay.height * box_width:
-        size = (box_width, max(1, overlay.height * box_width // overlay.width))
-    else:
-        size = (max(1, overlay.width * box_height // overlay.height), box_height)
-    layer = overlay.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
-    if profile["opacity"] != 1:
-        layer.putalpha(
-            layer.getchannel("A").point([round(a * profile["opacity"]) for a in range(256)])
-        )
-    x = width - margin - layer.width
-    y = margin if profile["anchor"] == "top_right" else height - margin - layer.height
-    canvas.alpha_composite(layer, (x, y))
+    x = min(round(width * profile["margin_x_fraction"]), max(0, width - layer.width))
+    y = min(round(height * profile["margin_y_fraction"]), max(0, height - layer.height))
+    canvas.alpha_composite(layer, (max(0, x), max(0, y)))
+
+
+def _place_watermark(canvas: Image.Image, overlay: Image.Image) -> None:
+    profile = LAYOUT_PROFILE["watermark"]
+    width, height = canvas.size
+    layer = _resized_layer(
+        overlay,
+        max(1, round(width * profile["width_fraction"])),
+        max(1, round(height * _OVERLAY_MAX_HEIGHT_FRACTION)),
+        profile["opacity"],
+    )
+    x = round(width * profile["center_x_fraction"] - layer.width / 2)
+    y = round(height * profile["center_y_fraction"] - layer.height / 2)
+    canvas.alpha_composite(
+        layer,
+        (max(0, min(x, width - layer.width)), max(0, min(y, height - layer.height))),
+    )
+
+
+def _place_product(canvas: Image.Image, foreground: Image.Image) -> None:
+    profile = LAYOUT_PROFILE["product"]
+    width, height = canvas.size
+    layer = _trimmed(foreground)
+    scale = min(
+        width * profile["max_width_fraction"] / layer.width,
+        height * profile["max_height_fraction"] / layer.height,
+    )
+    size = (max(1, round(layer.width * scale)), max(1, round(layer.height * scale)))
+    layer = layer.resize(size, Image.Resampling.LANCZOS)
+    x = round(width * profile["center_x_fraction"] - size[0] / 2)
+    y = round(height * profile["center_y_fraction"] - size[1] / 2)
+    canvas.alpha_composite(
+        layer,
+        (max(0, min(x, width - size[0])), max(0, min(y, height - size[1]))),
+    )
 
 
 def compose(
@@ -198,10 +259,12 @@ def compose(
     else:
         raise AppError("VALIDATION_ERROR", "背景必须是 #RRGGBB 或图片。")
     canvas.info.clear()
-    offset = ((size[0] - foreground.width) // 2, (size[1] - foreground.height) // 2)
-    canvas.alpha_composite(foreground, offset)
+    below = bool(LAYOUT_PROFILE["watermark"].get("below_product"))
+    if watermark is not None and below:
+        _place_watermark(canvas, watermark)
+    _place_product(canvas, foreground)
     if logo is not None:
-        _place_overlay(canvas, logo, "logo")
-    if watermark is not None:
-        _place_overlay(canvas, watermark, "watermark")
+        _place_logo(canvas, logo)
+    if watermark is not None and not below:
+        _place_watermark(canvas, watermark)
     return canvas

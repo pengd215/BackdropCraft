@@ -368,16 +368,25 @@ def test_invalid_limits_and_edge(foreground):
     assert_error("VALIDATION_ERROR", thumbnail_png, foreground, edge=0)
 
 
-def test_compose_preserves_foreground_coordinates_and_white_pixels(foreground):
-    before = foreground.tobytes()
-    result = compose(foreground, "#0000FF", "4:3")
-    assert result.size == (16, 12)
-    assert result.mode == "RGBA"
-    assert result.getpixel((5, 3)) == (255, 0, 0, 255)
-    assert result.getpixel((7, 6)) == (255, 255, 255, 255)
-    assert result.getpixel((3, 0)) == (0, 0, 255, 255)
-    assert result.getpixel((15, 11)) == (0, 0, 255, 255)
-    assert foreground.tobytes() == before
+def _non_white_bbox(image):
+    from PIL import ImageChops
+
+    difference = ImageChops.difference(
+        image.convert("RGB"), Image.new("RGB", image.size, (255, 255, 255))
+    )
+    mask = difference.convert("L").point(lambda value: 255 if value > 10 else 0)
+    return mask.getbbox()
+
+
+def test_product_is_trimmed_fitted_and_placed_below_center():
+    foreground = Image.new("RGBA", (1000, 1000), (0, 0, 0, 0))
+    foreground.paste((0, 0, 0, 255), (100, 100, 300, 220))
+    result = compose(foreground, "#FFFFFF")
+    assert result.size == (1000, 1000)
+    assert _non_white_bbox(result) == (190, 384, 810, 756)
+    assert result.getpixel((190, 384)) == (0, 0, 0, 255)
+    assert result.getpixel((189, 384)) == (255, 255, 255, 255)
+    assert result.getpixel((500, 570)) == (0, 0, 0, 255)
 
 
 def test_original_canvas_and_partial_alpha():
@@ -404,60 +413,81 @@ def test_transparent_background_is_preserved():
     assert result.getchannel("A").getextrema() == (80, 80)
 
 
-def test_layout_profile_exposes_provisional_values():
+def test_layout_profile_exposes_product_v2_values():
     assert LAYOUT_PROFILE == {
-        "id": "layout-draft-v1",
-        "margin_fraction_of_short_side": 0.03,
-        "logo": {"anchor": "top_right", "width_fraction": 0.12, "opacity": 1.0},
-        "watermark": {"anchor": "bottom_right", "width_fraction": 0.20, "opacity": 0.25},
+        "id": "layout-product-v2",
+        "product": {
+            "max_width_fraction": 0.62,
+            "max_height_fraction": 0.58,
+            "center_x_fraction": 0.50,
+            "center_y_fraction": 0.57,
+        },
+        "logo": {
+            "anchor": "top_left",
+            "width_fraction": 0.24,
+            "margin_x_fraction": 0.06,
+            "margin_y_fraction": 0.035,
+            "opacity": 1.0,
+        },
+        "watermark": {
+            "anchor": "center",
+            "width_fraction": 0.41,
+            "center_x_fraction": 0.50,
+            "center_y_fraction": 0.482,
+            "opacity": 1.0,
+            "below_product": True,
+        },
     }
 
 
-def test_logo_and_watermark_placement_size_and_original_alpha():
-    foreground = Image.new("RGBA", (100, 100), "blue")
-    logo = Image.new("RGBA", (10, 5), (0, 255, 0, 255))
-    watermark = Image.new("RGBA", (10, 5), (255, 0, 0, 128))
-    result = compose(foreground, "#FFFFFF", logo=logo, watermark=watermark)
-    assert result.getpixel((85, 3)) == (0, 255, 0, 255)
-    assert result.getpixel((96, 8)) == (0, 255, 0, 255)
-    assert result.getpixel((84, 3)) == (0, 0, 255, 255)
-    assert result.getpixel((96, 9)) == (0, 0, 255, 255)
-    assert result.getpixel((77, 87)) == (32, 0, 223, 255)
-    assert result.getpixel((96, 96)) == (32, 0, 223, 255)
-    assert result.getpixel((76, 87)) == (0, 0, 255, 255)
-    assert result.getpixel((97, 96)) == (0, 0, 255, 255)
-    assert watermark.getpixel((0, 0))[3] == 128
+def test_logo_is_trimmed_and_placed_top_left():
+    logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    logo.paste((0, 255, 0, 255), (20, 20, 80, 50))
+    result = compose(Image.new("RGBA", (1000, 1000)), "#FFFFFF", logo=logo)
+    assert _non_white_bbox(result) == (60, 35, 300, 155)
+    assert result.getpixel((60, 35)) == (0, 255, 0, 255)
+    assert logo.getpixel((0, 0)) == (0, 0, 0, 0)
 
 
-def test_layer_order_watermark_over_logo_over_product_over_background():
-    foreground = Image.new("RGBA", (100, 100), "red")
-    logo = Image.new("RGBA", (10, 100), "green")
-    watermark = Image.new("RGBA", (10, 100), "blue")
+def test_watermark_is_trimmed_centred_and_keeps_its_own_alpha():
+    watermark = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    watermark.paste((0, 0, 255, 255), (10, 10, 110, 60))
+    before = watermark.tobytes()
+    result = compose(Image.new("RGBA", (1000, 1000)), "#FFFFFF", watermark=watermark)
+    assert _non_white_bbox(result) == (295, 380, 705, 585)
+    assert result.getpixel((295, 380)) == (0, 0, 255, 255)
+    assert watermark.tobytes() == before
+
+
+def test_watermark_sits_below_product_and_logo_stays_on_top():
+    foreground = Image.new("RGBA", (1000, 1000), (0, 0, 0, 0))
+    foreground.paste((0, 0, 0, 255), (450, 400, 550, 700))
+    watermark = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    watermark.paste((0, 0, 255, 255), (10, 10, 110, 60))
+    logo = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    logo.paste((0, 255, 0, 255), (20, 20, 80, 50))
     result = compose(foreground, "#FFFFFF", logo=logo, watermark=watermark)
-    assert result.getpixel((50, 50)) == (255, 0, 0, 255)
-    assert result.getpixel((95, 50)) == (0, 96, 64, 255)
+    assert result.getpixel((300, 482)) == (0, 0, 255, 255)
+    assert result.getpixel((500, 482)) == (0, 0, 0, 255)
+    assert result.getpixel((60, 35)) == (0, 255, 0, 255)
 
 
 @pytest.mark.parametrize("size", [(1, 1), (1, 101), (101, 1), (7, 9), (101, 99)])
 @pytest.mark.parametrize("overlay_size", [(1, 10000), (10000, 1), (3, 5)])
-def test_extreme_overlays_stay_inside_canvas_with_minimum_one_pixel(size, overlay_size):
+def test_extreme_overlays_stay_inside_canvas(size, overlay_size):
     foreground = Image.new("RGBA", size)
     logo = Image.new("RGBA", overlay_size, "red")
     result = compose(foreground, "#000000", logo=logo)
     bbox = result.getchannel("R").getbbox()
     assert result.size == size
     assert bbox is not None
-    margin = min(round(min(size) * 0.03), (size[0] - 1) // 2, (size[1] - 1) // 2)
-    assert margin <= bbox[0] < bbox[2] <= size[0] - margin
-    assert margin <= bbox[1] < bbox[3] <= size[1] - margin
-    assert bbox[2] == size[0] - margin
-    assert bbox[1] == margin
+    assert 0 <= bbox[0] < bbox[2] <= size[0]
+    assert 0 <= bbox[1] < bbox[3] <= size[1]
     watermark_result = compose(foreground, "#000000", watermark=logo)
     watermark_bbox = watermark_result.getchannel("R").getbbox()
     assert watermark_bbox is not None
-    assert watermark_bbox[2:] == (size[0] - margin, size[1] - margin)
-    assert watermark_bbox[0] >= margin and watermark_bbox[1] >= margin
-    assert watermark_result.getchannel("R").getextrema()[1] == 64
+    assert 0 <= watermark_bbox[0] < watermark_bbox[2] <= size[0]
+    assert 0 <= watermark_bbox[1] < watermark_bbox[3] <= size[1]
 
 
 def test_overlay_widths_use_final_canvas_not_foreground():
@@ -465,7 +495,7 @@ def test_overlay_widths_use_final_canvas_not_foreground():
     logo = Image.new("RGBA", (1, 1), "red")
     result = compose(foreground, "#000000", "4:3", logo=logo)
     assert result.size == (160, 120)
-    assert result.getchannel("R").getbbox() == (137, 4, 156, 23)
+    assert result.getchannel("R").getbbox() == (10, 4, 48, 42)
 
 
 def test_compose_checks_canvas_limit_before_allocating(foreground, monkeypatch):
