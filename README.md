@@ -1,6 +1,6 @@
 # BackdropCraft
 
-**[下载 BackdropCraft v1.2.0 · Windows 10/11 x64](https://github.com/pengd215/BackdropCraft/releases/download/v1.2.0/BackdropCraft-Setup-1.2.0-x64.exe)** ｜ 让产品图换背景，简单、有序、不上云。
+**[下载 BackdropCraft v1.2.1 · Windows 10/11 x64](https://github.com/pengd215/BackdropCraft/releases/download/v1.2.1/BackdropCraft-Setup-1.2.1-x64.exe)** ｜ 让产品图换背景，简单、有序、不上云。
 
 本地运行的商品图批量处理工具：AI 抠图、背景替换、Logo、图片水印与画布比例调整，全部在你自己的电脑上完成，图片不上传云端，不登录、不联网也能用。
 
@@ -10,9 +10,9 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 普通用户安装桌面版
 
-在 [1.2.0 发布页](https://github.com/pengd215/BackdropCraft/releases/tag/v1.2.0) 可获取安装向导、校验文件、备用 ZIP 和对应源码。
+在 [1.2.1 发布页](https://github.com/pengd215/BackdropCraft/releases/tag/v1.2.1) 可获取安装向导、校验文件、备用 ZIP 和对应源码。
 
-**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-1.2.0-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。本版安装包尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
+**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-1.2.1-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。本版安装包尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
 
 **安装包约 52 MB**，不包含模型。首次体验建议先选快速模式（约 4.4 MB）。只想查看界面时，可以选择「仅查看历史」。
 
@@ -119,7 +119,7 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 当前状态
 
-**v1.2.0（2026-12-24）** 提供 Windows x64 独立工作台、按产品目录批量处理、单图优先、双语设置和 GitHub 更新检查。升级前先等待任务结束并退出旧版。安装程序尚未签名，模型需用户自行确认启用。
+**v1.2.1（2026-12-29）** 修复成图排版与抠图孔洞/边缘残留，新增 1:1 画布与「首张预览、确认亮度后批量产出」；Windows x64 独立工作台、按产品目录批量处理、单图优先、双语设置和 GitHub 更新检查保持不变。升级前先等待任务结束并退出旧版。安装程序尚未签名，模型需用户自行确认启用。
 
 - 已实现：回环服务、一次性会话、Host/Origin/CSRF 检查、能力查询、单图/素材接收、素材路径导入、受控缩略图及 SQLite 持久幂等记录。
 - 已实现 scan/plan API：有界后台准备、持久扫描清单、目录逐项继承、素材排除、内容指纹/画布/输出冲突预检、生效规则和问题分页查询；不创建输出目录或成品。
