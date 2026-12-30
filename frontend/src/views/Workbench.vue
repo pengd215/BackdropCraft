@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { capabilities, id, query, request, asError, runtimeReady, unresolvedWrites, useCommand } from '../api'
+import { capabilities, id, query, request, asError, unresolvedWrites, useCommand } from '../api'
 import { allPages, usePager, usePoll } from '../composables'
 import { bytes, dateTime, label } from '../format'
-import type { ApiErrorBody, AssetRef, Background, Issue, Job, Materials, OverlayRule, Override, Plan, ResolvedDirectory, Role, Rule, Scan, ScanDirectory, ScanItem, Upload } from '../types'
+import type { ApiErrorBody, AssetRef, Background, EngineStatus, Issue, Job, Materials, OverlayRule, Override, Plan, ResolvedDirectory, Role, Rule, Scan, ScanDirectory, ScanItem, Upload } from '../types'
 import { previewScope } from '../materialScope'
 import { tr, t, preferences, errorText } from '../i18n'
 import { groupProducts, localImageWarning, pickProducts, relevantOverrides, consistentIssues, validStartNumber, type Product } from '../products'
@@ -24,7 +24,7 @@ defineOptions({ name: 'Workbench' })
 const router = useRouter()
 const route = useRoute()
 function freshSettings() {
-  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original', brightness: 100, tuneBrightness: false }
+  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original', brightness: 100, tuneBrightness: false, engine: 'local' }
 }
 const settingsBySource = { single: freshSettings(), folder: freshSettings() }
 const draft = reactive({
@@ -95,6 +95,27 @@ const editingChild = computed(() => perDirectory.value && selectedDirectory.valu
 const scope = computed(() => previewScope(editingChild.value ? selectedDirectory.value : '.', draft.globals, draft.overrides))
 const customCount = computed(() => Object.keys(draft.overrides).length)
 const emptyOverride = (path: string): Override => ({ relative_path: path, background: { mode: 'inherit' }, logo: { mode: 'inherit' }, watermark: { mode: 'inherit' } })
+const engineOptions = computed<EngineStatus[]>(() => {
+  const runtime = capabilities.value?.runtime
+  const entries: EngineStatus[] = runtime?.engines?.length ? runtime.engines : [
+    { id: 'local', label: '本机模型', ready: !!runtime?.model_ready, model_id: runtime?.model_id ?? null, model_digest: runtime?.model_digest ?? null },
+  ]
+  const ready = entries.filter(entry => entry.ready)
+  const local = entries.find(entry => entry.id === 'local')
+  if (local && !ready.some(entry => entry.id === 'local')) ready.unshift(local)
+  return ready
+})
+const engineLabel = (id: string) => id === 'fal' ? 'fal.ai · BiRefNet v2' : id === 'photoroom' ? 'Photoroom' : t('本机模型', 'Local model')
+const engineReady = computed(() => engineOptions.value.some(entry => entry.id === draft.engine && entry.ready))
+watch(engineOptions, options => {
+  if (!options.length) return
+  if (!options.some(entry => entry.id === draft.engine)) {
+    draft.engine = 'local'
+  } else if (draft.engine === 'local' && !options.find(entry => entry.id === 'local')?.ready) {
+    const cloud = options.find(entry => entry.id !== 'local' && entry.ready)
+    if (cloud) draft.engine = cloud.id
+  }
+})
 const currentOverride = computed(() => draft.overrides[selectedDirectory.value] || emptyOverride(selectedDirectory.value))
 const inputAccept = computed(() => capabilities.value?.input_formats.map(format => format === 'jpeg' ? '.jpg,.jpeg' : `.${format}`).join(',') || '.png,.jpg,.jpeg,.bmp,.webp')
 
@@ -107,6 +128,7 @@ const missing = computed(() => {
   if (!backgroundValid(draft.globals.background)) problems.push(tr('选择背景图片或填写有效颜色'))
   for (const role of ['logo', 'watermark'] as const) if (draft.globals[role] && !draft.globals[role]?.asset_id) problems.push(t('选择' + (role === 'logo' ? ' Logo' : '水印') + '素材，或设为不添加', 'Select a ' + role + ' or disable it'))
   if (!capabilities.value?.ratios.includes(draft.ratio)) problems.push(tr('选择服务支持的输出比例'))
+  if (!engineReady.value) problems.push(tr('选择可用的抠图引擎'))
   for (const override of activeOverrides.value) {
     if (override.background.mode === 'set' && !backgroundValid(override.background.value)) problems.push(override.relative_path + t('：补齐背景', ' · Set a background'))
     for (const role of ['logo', 'watermark'] as const) { const rule = override[role]; if (rule.mode === 'set' && !rule.value.asset_id) problems.push(override.relative_path + t('：补齐 ', ' · Select a ') + role) }
@@ -166,7 +188,7 @@ const replaceableOutputs = computed(() => {
   const paths = new Map(productGroups.value.flatMap(group => group.files.map(file => [file.relative_path, file.output_relative_path!] as const)))
   return infos.value.filter(issue => issue.code === 'PRODUCT_EXISTS' && issue.relative_path).map(issue => paths.get(issue.relative_path!) ?? issue.relative_path!)
 })
-const canSubmit = computed(() => !needsDecision.value && plan.value?.status === 'ready' && !expired.value && issuesLoaded.value === plan.value.plan_id && plan.value.issue_counts.blocking === 0 && blockers.value.length === 0 && warnings.value.length === plan.value.issue_counts.warning && warnings.value.every(issue => acknowledged.value.includes(issue.issue_id)) && runtimeReady.value)
+const canSubmit = computed(() => !needsDecision.value && plan.value?.status === 'ready' && !expired.value && issuesLoaded.value === plan.value.plan_id && plan.value.issue_counts.blocking === 0 && blockers.value.length === 0 && warnings.value.length === plan.value.issue_counts.warning && warnings.value.every(issue => acknowledged.value.includes(issue.issue_id)) && engineReady.value)
 
 function invalidate() {
   revision++
@@ -251,7 +273,7 @@ function changeMode(mode: 'uniform' | 'per_directory') {
 }
 function changeSource(source: 'folder' | 'single') {
   if (locked.value || draft.source === source) return
-  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio, brightness: draft.brightness, tuneBrightness: draft.tuneBrightness }
+  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio, brightness: draft.brightness, tuneBrightness: draft.tuneBrightness, engine: draft.engine }
   Object.assign(draft, settingsBySource[source])
   showLayout.value = false
   draft.source = source
@@ -281,7 +303,7 @@ async function startScan() {
   }, result => { scan.value = result })
 }
 async function createPlan(automatic = false) {
-  if (locked.value || !sourceReady.value || missing.value.length || !runtimeReady.value || !capabilities.value) return
+  if (locked.value || !sourceReady.value || missing.value.length || !engineReady.value || !capabilities.value) return
   invalidate(); stale.value = false; hint.value = ''
   autoSubmit = automatic
   const source = draft.source === 'single' ? { kind: 'single', upload_id: upload.value!.upload_id } : { kind: 'folder', scan_id: scan.value!.scan_id }
@@ -290,7 +312,7 @@ async function createPlan(automatic = false) {
     ...(productMode.value ? { product_mode: true, products: selectedProducts.value } : {}),
     material_mode: draft.source === 'single' ? 'uniform' : draft.materialMode,
     globals: draft.globals, overrides: activeOverrides.value,
-    ratio: draft.ratio, brightness: draft.tuneBrightness ? draft.brightness : 100, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
+    ratio: draft.ratio, brightness: draft.tuneBrightness ? draft.brightness : 100, engine: draft.engine, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
   }, result => { plan.value = result })
 }
 const previewOpen = ref(false)
@@ -388,7 +410,7 @@ async function acceptFiles(fileList: FileList | File[]) {
   const file = incoming[0]!
   if (!file.size || !inputAccept.value.split(',').some(ext => file.name.toLowerCase().endsWith(ext))) { hint.value = '请选择一张服务支持的静态图片，不接收目录、动画或 SVG。'; return }
   if (capabilities.value && file.size > capabilities.value.limits.upload_bytes) { hint.value = t('图片超过本机服务的上传限制', 'Photo exceeds the upload limit') + ' · ' + bytes(capabilities.value.limits.upload_bytes); return }
-  const automatic = automaticSingle.value && missing.value.length === 0 && runtimeReady.value
+  const automatic = automaticSingle.value && missing.value.length === 0 && engineReady.value
   const data = new FormData(); data.append('file', file)
   invalidate(); upload.value = null; hint.value = '正在接收并校验原图…'
   await command.execute<Upload>('/uploads', data, async result => {
@@ -658,6 +680,12 @@ const roles: Role[] = ['background', 'logo', 'watermark']
             <div class="segmented" :class="{ 'slide-choice': (capabilities?.ratios.length ?? 0) >= 2, triple: capabilities?.ratios.length === 3 }" :aria-label="tr('画布比例')"><button v-for="ratio in capabilities?.ratios" :key="ratio" :class="{ selected: draft.ratio === ratio }" :aria-pressed="draft.ratio === ratio" :disabled="locked" @click="draft.ratio = ratio">{{ ratio === 'original' ? tr('原图') : ratio }}</button></div>
           </div>
           <p class="muted">{{ tr('输出 PNG ·') }} {{ draft.ratio === 'original' ? tr('保留原图尺寸') : tr('扩展画布，保留完整前景') }}</p>
+          <div class="split engine-row"><strong>{{ tr('抠图引擎') }}</strong>
+            <select v-model="draft.engine" class="engine-select" :disabled="locked" :aria-label="tr('抠图引擎')">
+              <option v-for="engine in engineOptions" :key="engine.id" :value="engine.id">{{ engineLabel(engine.id) }}</option>
+            </select>
+          </div>
+          <p v-if="draft.engine !== 'local'" class="muted engine-note">{{ t('图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度。', 'Images leave this computer for the selected provider; provider terms, fees and quotas are your responsibility.') }}</p>
           <div class="split"><strong>{{ t('亮度调节', 'Brightness tuning') }}</strong>
             <label class="tune-toggle"><input type="checkbox" v-model="draft.tuneBrightness" :disabled="locked" :aria-label="t('亮度调节', 'Brightness tuning')" /></label>
           </div>
@@ -676,7 +704,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
       </p>
       <ExistingOutputs v-if="needsDecision && plan.status === 'ready'" ref="existingDialog" :key="plan.plan_id"
         :existing="existingCount" :protected-count="protectedCount" :total="plan.summary?.total_items ?? 0" :outputs="replaceableOutputs"
-        :disabled="locked || expired || !runtimeReady" @choose="chooseExisting" />
+        :disabled="locked || expired || !engineReady" @choose="chooseExisting" />
       <p v-if="existingAction === 'replace' && !plan.job_id" class="notice warning">
         {{ t('已确认覆盖成图','Verified outputs to replace') }} · {{ existingCount }}
       </p>
@@ -713,7 +741,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         <p v-else-if="productError" class="validation">{{ t('请重新读取产品清单。','Please reload products.') }}</p>
         <p v-else-if="!sourceReady" class="muted">{{ draft.source === 'single' ? t('选择一张商品图片开始。','Select an image to begin.') : t('选择包含原图的文件夹并扫描。','Choose a source folder and scan it.') }}</p>
         <p v-else-if="missing.length" class="validation">{{ missing.join(' · ') }}</p>
-        <p v-else-if="!runtimeReady" class="validation">{{ t('请在「模型设置」启用模型，等它就绪后再检查配置。','Enable a model in Model settings and wait for it to be ready.') }}</p>
+        <p v-else-if="!engineReady" class="validation">{{ t('请在「模型设置」或系统设置启用抠图引擎，等它就绪后再检查配置。','Enable a cutout engine in Model settings or Settings and wait for it to be ready.') }}</p>
         <p v-else-if="stale" class="validation">{{ t('配置已修改，请重新检查。','Settings changed. Please check again.') }}</p>
         <p v-else-if="planPending" class="muted">{{ t('正在检查配置…','Checking settings…') }}</p>
         <p v-else-if="plan?.status === 'invalid'" class="validation">{{ t('请修正上方问题，再重新检查。','Resolve the issues above and check again.') }}</p>
@@ -731,7 +759,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
           <button v-if="needsDecision" class="primary" :disabled="locked || issuesLoaded !== plan.plan_id" @click="existingDialog?.show()">{{ t('确认已有成图','Review existing outputs') }}</button>
           <button v-else class="primary" :disabled="locked || !canSubmit" @click="submitJob">{{ command.busy.value ? t('正在提交…','Submitting…') : t('开始处理','Start processing') + ' · ' + ((plan.summary?.will_process ?? 0) + replacing) }}</button>
         </template>
-        <button v-else class="primary" :disabled="locked || !sourceReady || !!missing.length || !runtimeReady" @click="createPlan(productMode || draft.source === 'single')">
+        <button v-else class="primary" :disabled="locked || !sourceReady || !!missing.length || !engineReady" @click="createPlan(productMode || draft.source === 'single')">
           {{ command.busy.value || planPending ? t('正在检查…','Checking…') : productMode ? t('检查并开始批量处理','Review and start batch') : draft.source === 'single' ? t('检查并处理','Check and process') : t('检查配置','Check settings') }}
         </button>
       </div>
@@ -759,6 +787,9 @@ const roles: Role[] = ['background', 'logo', 'watermark']
 
 <style scoped>
 .tune-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin: 0; }
+.engine-row { align-items: center; margin-top: 4px; }
+.engine-select { max-width: 210px; }
+.engine-note { margin: 4px 0 8px; }
 .preview-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0f1b2d73; padding: 20px; }
 .preview-dialog { width: min(860px, 94vw); max-height: 92vh; overflow: auto; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 60px #0d1a2e3d; }
 .preview-dialog h2 { margin: 0 0 8px; font-size: 19px; }

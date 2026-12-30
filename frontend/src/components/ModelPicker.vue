@@ -144,7 +144,7 @@ async function cancel() {
               :aria-pressed="selected === item.id" @click="selected = item.id">
               <span class="choice-head">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                  <path v-if="item.id === 'u2net'" d="M9 3H5a2 2 0 0 0-2 2v4m12-6h4a2 2 0 0 1 2 2v4M3 15v4a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-4M12 7l1.5 3.5L17 12l-3.5 1.5L12 17l-1.5-3.5L7 12l3.5-1.5z"/>
+                  <path v-if="item.id !== 'u2netp'" d="M9 3H5a2 2 0 0 0-2 2v4m12-6h4a2 2 0 0 1 2 2v4M3 15v4a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-4M12 7l1.5 3.5L17 12l-3.5 1.5L12 17l-1.5-3.5L7 12l3.5-1.5z"/>
                   <path v-else d="M14 2 4 14h7l-1 8 10-12h-7z"/>
                 </svg>
                 <strong>{{ tr(item.title) }}</strong><span class="dot"></span>

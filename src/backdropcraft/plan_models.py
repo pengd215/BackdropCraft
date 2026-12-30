@@ -111,6 +111,7 @@ class PlanRequest(StrictModel):
     overrides: Annotated[list[DirectoryOverride], Field(max_length=9999)]
     ratio: Literal["original", "1:1", "4:3"]
     brightness: Annotated[int, Field(ge=50, le=200)] = 100
+    engine: Literal["local", "fal", "photoroom"] = "local"
     output_format: Literal["png"]
     skip_policy: Literal["never"]
     expected_capabilities_revision: Annotated[int, Field(gt=0)]

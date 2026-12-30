@@ -353,3 +353,51 @@ def test_clean_alpha_requires_a_confident_foreground():
     assert report["applied"] is False
     assert report["reason"] == "empty_mask"
     assert cleaned.tobytes() == empty.tobytes()
+
+
+def test_birefnet_lite_spec_declares_mit_license_and_1024_input():
+    spec = models.model_spec("birefnet-lite")
+    assert spec["upstream_license"] == "MIT"
+    assert "commercial-use" in spec["license_evidence"]
+    assert spec["input_shape"] == [1, 3, 1024, 1024]
+    assert spec["output_shape"] == [1, 1, 1024, 1024]
+    assert spec["postprocess"] == "sigmoid_minmax"
+    assert spec["threads"] == 4
+    assert spec["installer_payload"] is False
+    assert spec["bytes"] == 224005088
+    assert spec["sha256"] == "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333"
+
+
+def test_birefnet_prediction_uses_sigmoid_before_normalizing():
+    np = pytest.importorskip("numpy")
+    raw = np.array([-8.0, -1.0, 0.0, 1.0, 8.0], dtype=np.float32)
+    sigmoid = inference._postprocess_prediction(np, raw, "sigmoid_minmax")
+    linear = inference._postprocess_prediction(np, raw, "minmax")
+    expected = 1.0 / (1.0 + np.exp(-raw))
+    np.testing.assert_allclose(sigmoid, expected, rtol=1e-6)
+    assert np.all(np.diff(sigmoid) > 0)
+    assert not np.allclose(sigmoid, linear)
+
+
+def test_birefnet_session_uses_1024_input_and_four_threads(tmp_path, monkeypatch, runtime):
+    import numpy as np
+
+    data = b"verified-birefnet-for-session-tests"
+    monkeypatch.setitem(models.BIREFNET_LITE, "bytes", len(data))
+    monkeypatch.setitem(models.BIREFNET_LITE, "sha256", hashlib.sha256(data).hexdigest())
+    (tmp_path / models.BIREFNET_LITE["filename"]).write_bytes(data)
+    runtime.shape = [1, 3, 1024, 1024]
+    runtime.prediction = np.linspace(-4.0, 4.0, 1024 * 1024, dtype=np.float32).reshape(
+        1, 1, 1024, 1024
+    )
+    session = inference.CutoutSession(tmp_path, "birefnet-lite")
+    image = Image.new("RGBA", (48, 32), (20, 30, 40, 255))
+    with session.cutout(image) as result:
+        assert result.size == (48, 32) and result.mode == "RGBA"
+        assert result.getchannel("A").getextrema()[1] > 0
+    _content, options, _providers = runtime.created[0]
+    assert options.intra_op_num_threads == 4 and options.intra_op_num_threads == 4
+    assert runtime.calls[0][1]["input"].shape == (1, 3, 1024, 1024)
+    assert session.runtime_details["intra_op_threads"] == 4
+    assert session.runtime_details["inference_count"] == 1
+    assert session.engine_id == "local"

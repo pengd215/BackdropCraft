@@ -48,6 +48,7 @@ _MESSAGES = {
     "OPAQUE_OVERLAY": "实际使用的 Logo 或水印没有透明像素，可能遮挡商品。",
     "NO_PROCESSABLE_IMAGES": "排除素材后没有候选图片可供处理。",
     "MODEL_NOT_READY": "真实模型尚未就绪，当前计划不可提交。",
+    "API_KEY_MISSING": "所选外部抠图 API 密钥尚未配置，请到系统设置填写并测试连接。",
     "WORKER_NOT_READY": "图片处理执行器尚未就绪，当前计划不可提交。",
     "CAPABILITIES_CHANGED": "能力版本已改变，请刷新后重新创建计划。",
     "FEATURE_DISABLED": "当前阶段不支持验证成品后跳过。",
@@ -222,11 +223,34 @@ def build_plan(
                 }
             )
 
-    for flag, code in (("model_ready", "MODEL_NOT_READY"), ("worker_ready", "WORKER_NOT_READY")):
-        if not runtime[flag]:
+    engine_id = payload.get("engine", "local")
+    engines = runtime.get("engines")
+    if isinstance(engines, list):
+        if not runtime.get("worker_ready"):
+            issue("WORKER_NOT_READY")
+        entry = next(
+            (item for item in engines if isinstance(item, dict) and item.get("id") == engine_id),
+            None,
+        )
+        if entry is None or not entry.get("ready"):
+            reason = (entry or {}).get("reason") or "MODEL_NOT_READY"
+            issue(reason if reason in _MESSAGES else "MODEL_NOT_READY", field="/engine")
+        runtime_model_id = entry.get("model_id") if entry else None
+        runtime_model_digest = entry.get("model_digest") if entry else None
+    else:
+        # Legacy runtimes only expose the local model.
+        for flag, code in (
+            ("model_ready", "MODEL_NOT_READY"),
+            ("worker_ready", "WORKER_NOT_READY"),
+        ):
+            if not runtime[flag]:
+                issue(code)
+        for code in runtime["blocking_reasons"]:
             issue(code)
-    for code in runtime["blocking_reasons"]:
-        issue(code)
+        if engine_id != "local":
+            issue("MODEL_NOT_READY", field="/engine")
+        runtime_model_id = runtime["model_id"]
+        runtime_model_digest = runtime["model_digest"]
     if payload["expected_capabilities_revision"] != capabilities(settings)["capabilities_revision"]:
         issue("CAPABILITIES_CHANGED", field="/expected_capabilities_revision")
     if payload["skip_policy"] != "never":
@@ -566,8 +590,9 @@ def build_plan(
             "composition_policy": "expand_canvas",
             "layout_profile_id": LAYOUT_PROFILE["id"],
             "layout_profile": deepcopy(LAYOUT_PROFILE),
-            "model_id": runtime["model_id"],
-            "model_digest": runtime["model_digest"],
+            "engine": engine_id,
+            "model_id": runtime_model_id,
+            "model_digest": runtime_model_digest,
             "pipeline_version": runtime["pipeline_version"],
             "manifest_digest": scan.manifest_digest if folder and scan is not None else None,
             "assets": list(asset_snapshots.values()),

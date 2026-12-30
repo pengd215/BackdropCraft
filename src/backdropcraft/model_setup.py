@@ -50,9 +50,10 @@ class ModelSetup:
                 if name not in found and models.matches_spec(root, name):
                     found[name] = str(root)
         if directory and not found:
-            raise AppError(
-                "MODEL_NOT_FOUND", "这个文件夹里没有校验通过的 u2net.onnx 或 u2netp.onnx。"
+            names = "、".join(
+                models.model_spec(name)["filename"] for name in models.MODEL_SELECTIONS
             )
+            raise AppError("MODEL_NOT_FOUND", f"这个文件夹里没有校验通过的模型文件（{names}）。")
         return {
             "installed": found,
             "destination": str(self.destination),

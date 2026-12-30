@@ -61,7 +61,7 @@ def configure_startup(args) -> bool:
 
 
 def browse_models() -> str:
-    return choose_directory("选择包含 u2net.onnx 或 u2netp.onnx 的文件夹")
+    return choose_directory("选择包含已校验抠图模型的文件夹")
 
 
 def choose_directory(title: str) -> str:
