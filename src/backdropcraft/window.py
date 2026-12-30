@@ -77,10 +77,22 @@ class WorkbenchWindow:
             self.on_fallback(url)
 
     def stop(self):
+        child = None
         with self.lock:
             self.stopping = True
-            if self.child and self.child.poll() is None:
+            child = self.child
+            if child and child.poll() is None:
                 try:
-                    self._send(self.child, {"action": "stop"})
+                    self._send(child, {"action": "stop"})
                 except OSError:
                     pass
+        if child is None or child.poll() is not None:
+            return
+        try:
+            child.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            try:
+                child.terminate()
+                child.wait(timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
+                pass

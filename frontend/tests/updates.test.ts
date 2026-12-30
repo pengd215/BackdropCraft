@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { recommended, releaseNotes, type Release, type UpdateState } from '../src/updates.ts'
+import { downloadActive, downloadPercent, recommended, releaseNotes, sizeMb, type Release, type UpdateDownloadState, type UpdateState } from '../src/updates.ts'
 
 function release(tag: string, channel: Release['channel']): Release {
   return { tag, channel, date: '', notes: '', installer: { name: 'setup.exe', size: 111 } }
@@ -33,4 +33,21 @@ test('bilingual notes preserve headings within each language, with a readable fa
   assert.equal(releaseNotes(notes, 'en'), '### Fixes\r\n- Watermark')
   assert.equal(releaseNotes('## English\nOnly English', 'zh-CN'), 'Only English')
   assert.equal(releaseNotes('Plain notes <img>', 'en'), 'Plain notes <img>')
+})
+
+
+test('in-app download progress helpers are bounded and phase-aware', () => {
+  const base: UpdateDownloadState = {
+    phase: 'downloading', tag: 'v2.0.0', name: 'BackdropCraft-Setup-2.0.0-x64.exe',
+    received: 12, total: 24, sha256: null, message: null, code: null,
+  }
+  assert.equal(downloadPercent(base), 50)
+  assert.equal(downloadPercent({ ...base, received: 999 }), 100)
+  assert.equal(downloadPercent({ ...base, total: 0 }), 0)
+  assert.equal(sizeMb(52_904_868), '50.5')
+  assert.equal(downloadActive(base), true)
+  assert.equal(downloadActive({ ...base, phase: 'verifying' }), true)
+  assert.equal(downloadActive({ ...base, phase: 'ready' }), false)
+  assert.equal(downloadActive({ ...base, phase: 'failed' }), false)
+  assert.equal(downloadActive(undefined), false)
 })

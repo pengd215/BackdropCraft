@@ -35,6 +35,16 @@ const errors: Record<string, [string, string]> = {
   SCAN_STALE: ['原图清单已改变，请重新扫描。', 'Source files changed. Rescan the folder.'],
   SCAN_INCOMPLETE: ['目录未完整读取。请检查访问权限后重新扫描。', 'The scan was incomplete. Check permissions and rescan.'],
   OPAQUE_OVERLAY: ['Logo 或水印自带底色，可能遮挡商品。建议换用透明 PNG。', 'The logo or watermark is opaque and may cover the product. Consider a transparent PNG.'],
+  UPDATE_UNAVAILABLE: ['未在当前发布记录中找到可下载的 Windows 安装包，请重新检查更新或使用浏览器下载。', 'No downloadable Windows installer for this release. Check for updates again or use the browser download.'],
+  UPDATE_BUSY: ['另一个版本的安装包正在下载，请等待完成或先取消下载。', 'Another update is downloading. Wait for it to finish or cancel it first.'],
+  UPDATE_INSTALLING: ['正在退出并启动安装程序。', 'Exiting and starting the installer.'],
+  UPDATE_NOT_READY: ['安装包尚未下载并通过校验，请先下载。', 'Download and verify the installer first.'],
+  UPDATE_DOWNLOAD_INVALID: ['安装包文件已变化或无法读取，请重新下载。', 'The downloaded installer changed or cannot be read. Download it again.'],
+  UPDATE_CHECKSUM_MISMATCH: ['安装包 SHA256 校验失败，请重试，或使用浏览器下载。', 'Installer SHA256 verification failed. Try again or use the browser download.'],
+  UPDATE_DOWNLOAD_FAILED: ['安装包下载失败。请检查网络、系统代理或写入权限后重试，或使用浏览器下载。', 'Installer download failed. Check the network, system proxy or write permissions, then retry or use the browser download.'],
+  UPDATE_QUEUE_BUSY: ['还有任务正在处理或排队，请等任务完成后重试；不会强制中断任务。', 'Jobs are still processing or queued. Wait for them to finish; running work is never interrupted.'],
+  UPDATE_SETUP_BUSY: ['模型设置或目录检查尚未完成，请稍后再退出安装。', 'Model setup or folder checks are still running. Wait before exiting to install.'],
+  UPDATE_INSTALL_UNAVAILABLE: ['当前运行方式不支持自动退出安装，请使用浏览器下载安装包。', 'Automatic exit and install is unavailable in this run mode. Download the installer in your browser.'],
 }
 
 type ErrorInfo = Pick<ApiErrorBody, 'code' | 'message'>

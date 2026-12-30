@@ -66,6 +66,10 @@ class PreparationService:
                         (json.dumps(metadata), row["id"]),
                     )
 
+    def active(self) -> bool:
+        with self._lock:
+            return bool(self._futures)
+
     def close(self):
         with self._lock:
             self._stopping.set()

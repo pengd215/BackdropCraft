@@ -36,6 +36,10 @@ class ModelSetup:
                     result["bytes_per_second"] = round(result["received"] / elapsed)
             return result
 
+    def busy(self) -> bool:
+        with self._lock:
+            return self._state.get("phase") in BUSY
+
     def catalog(self, directory: str | None = None):
         roots = [self.runtime.store.settings.model_dir, self.settings.model_dir, self.destination]
         if not getattr(sys, "frozen", False):

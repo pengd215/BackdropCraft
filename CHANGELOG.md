@@ -2,6 +2,30 @@
 
 遵循 `主.次.修订` 版本号；本文件记录已发布内容，开发中的改动先写在对应分支上。
 
+## v1.3.1 · 2026-12-30
+
+新增应用内一键更新：下载安装包、核对发布页 SHA256 后「退出并安装」，保留浏览器下载回退。
+
+### 新增
+
+- 软件更新弹窗新增「应用内下载 · x MB」：从当前 GitHub 发布缓存选择高于当前版本的发布版本，仅接受名称精确匹配 `BackdropCraft-Setup-<version>-x64(-Full)?.exe` 且发布附件同时包含 `.sha256` 的安装包。下载到 `%LOCALAPPDATA%\BackdropCraft\updates\`（先写 `.part`），界面显示字节/百分比进度并支持取消；关闭弹窗后下载继续，重新打开恢复状态。
+- 下载与校验：仅允许 `https` 且主机为 `github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com`（含重定向目标）；校验文件只接受 64 位十六进制 SHA-256，同时核对发布大小与 Content-Length/累计字节；全部一致才原子改名为最终 `.exe`，失败或取消删除 `.part`。网络、代理、写入或校验失败会显示原因，并保留「浏览器下载安装包」与 SHA256 链接作为回退。
+- 「退出并安装」：仅当安装包已下载校验通过、任务队列无活动/排队任务、目录检查与模型设置空闲、没有未完成写请求时可用；否则按钮禁用并提示等待，服务端也返回 409，不强制中断任务。确认时再次校验文件大小与 SHA-256。
+- 优雅退出与启动安装程序：点击后先完成响应，再由服务端优雅退出（停止下载服务、准备执行器、模型设置、Worker 与预览缓存），启动器向窗口宿主发送 stop 并等待（最多 6 秒后终止窗口宿主），停止托盘与控制通道；随后由隐藏 PowerShell 辅助进程等待旧进程退出，再启动已校验安装包，避免安装向导检测到旧程序仍在运行。启动失败时会提示安装包完整路径。
+- 读取校验文件超时放宽到 30 秒；更新检查/下载失败文案均提示开启系统代理；安装包仍未签名，Windows 可能显示安全提示。
+
+### 已知限制
+
+- 应用内一键更新从 v1.3.1 才具备；1.3.0 及更早版本仍需手动安装一次 1.3.1。发布 1.3.1 后还需人工走查一次「旧版下载 1.3.1 → 退出并安装 → 新版本启动」全链路。
+- 本机代理下真实 GitHub 校验文件读取已成功（最终主机 `release-assets.githubusercontent.com`）；真实 50 MB 安装包下载冒烟推进到约 30 MB 后因代理速度波动人工停止，未完成完整真实下载与 SHA-256 验收；成功、校验失败、大小不符、网络失败与取消由模拟发布响应测试覆盖。
+- 源码/控制台运行方式不启用自动退出安装（返回 `UPDATE_INSTALL_UNAVAILABLE`），只提供下载与浏览器回退；未处理无 PowerShell 或组策略限制的环境。
+
+### 验证摘要
+
+- 后端全量回归（`BACKDROPCRAFT_TEST_MODEL_DIR` 指向本机绝对路径 `models`，含真实 u2net/u2netp/birefnet-lite）：**1350 passed, 13 skipped, 1 warning in 189.79s**。跳过为 11 项当前会话无符号链接权限（WinError 1314）与 2 项未设置 `BACKDROPCRAFT_BUNDLE_EXE`，未计为通过。
+- 打包验证（`BACKDROPCRAFT_BUNDLE_EXE` 指向本机构建 `bundles/v1.3.1/dist/BackdropCraft/BackdropCraft.exe`，模型目录绝对路径）：`tests/test_packaging.py` 19 项通过。构建产物：onedir 1,396 个文件、138,604,916 字节，`app_version` 1.3.1、`weights_included: false`、`desktop_host` 存在；`BackdropCraft-Setup-1.3.1-x64.exe` 52,923,552 字节，SHA256 `db5221069fb899f3a590b2fd9ef6e683bb4a609b3c96d938ec490cd34f432c99`；`BackdropCraft-windows-x64.zip` 58,633,220 字节、1,396 个文件；`BackdropCraft-Desktop-Setup-1.3.1.zip` 58,678,184 字节。
+- 前端：46 项测试通过、`vue-tsc --noEmit` 与 `npm run build` 通过；`ruff check src tests tools` 与 `ruff format --check src tests tools` 通过。
+
 ## v1.3.0 · 2026-12-30
 
 新增可选本地增强模型 BiRefNet 与「自带密钥」外部抠图 API（BYOK）；默认仍为本机模型，不提供中转账号、充值或代理服务。
