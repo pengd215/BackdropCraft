@@ -178,6 +178,9 @@ button.copy-path.copied, button.copy-path.copied:hover { color: var(--success); 
 .status.interrupted, .status.expired { color: var(--warning); background: #FFF9EE; border-color: #DAC59C; }
 .summary-line { margin-bottom: 12px; }
 .warning-list { padding: 12px 16px; background: #FFFBF2; border: 1px solid #D6BE90; border-radius: 6px; margin: 12px 0; }
+.warning-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.warning-head h3 { margin: 0; }
+.warning-select-all { margin: 0; font-size: 13px; color: #704700; white-space: nowrap; }
 .warning-check { padding: 10px 0; color: #704700; border-bottom: 1px solid #E8DCC4; }
 .warning-check:last-child { border-bottom: 0; }
 .warning-check small { display: block; margin-top: 4px; }

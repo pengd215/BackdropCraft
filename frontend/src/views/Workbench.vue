@@ -169,6 +169,8 @@ const blockers = computed(() => issues.value.filter(issue => issue.severity === 
 const infos = computed(() => issues.value.filter(issue => issue.severity === 'info'))
 const isolatedWarnings = computed(() => productMode.value ? warnings.value.filter(localImageWarning) : [])
 const consentWarnings = computed(() => productMode.value ? warnings.value.filter(issue => !localImageWarning(issue)) : warnings.value)
+const allWarningsChecked = computed(() => consentWarnings.value.length > 0 && consentWarnings.value.every(issue => acknowledged.value.includes(issue.issue_id)))
+const someWarningsChecked = computed(() => consentWarnings.value.some(issue => acknowledged.value.includes(issue.issue_id)))
 const existingCount = computed(() => plan.value?.summary?.existing_count ?? 0)
 const protectedCount = computed(() => plan.value?.summary?.protected_count ?? 0)
 const needsDecision = computed(() => productMode.value && existingCount.value + protectedCount.value > 0 && existingAction.value === null)
@@ -470,6 +472,13 @@ const poll = usePoll(async () => {
 function confirmWarning(issueId: string, event: Event) {
   acknowledged.value = (event.target as HTMLInputElement).checked ? [...acknowledged.value, issueId] : acknowledged.value.filter(value => value !== issueId)
 }
+function toggleAllWarnings(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  const ids = new Set(consentWarnings.value.map(issue => issue.issue_id))
+  acknowledged.value = checked
+    ? [...new Set([...acknowledged.value, ...ids])]
+    : acknowledged.value.filter(value => !ids.has(value))
+}
 function preventDraftLoss(event: BeforeUnloadEvent) {
   const single = draft.source === 'single' ? draft.outputRoot : settingsBySource.single.outputRoot
   const folder = draft.source === 'folder' ? draft.outputRoot : settingsBySource.folder.outputRoot
@@ -705,7 +714,13 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         <p v-for="issue in isolatedWarnings" :key="issue.issue_id" class="path">{{ issue.relative_path }} · {{ errorText(issue) }}</p>
       </details>
       <div v-if="consentWarnings.length" class="warning-list">
-        <h3>{{ t('请确认以下警告', 'Confirm these warnings') }} · {{ consentWarnings.length }}</h3>
+        <div class="warning-head">
+          <h3>{{ t('请确认以下警告', 'Confirm these warnings') }} · {{ consentWarnings.length }}</h3>
+          <label class="check warning-select-all">
+            <input type="checkbox" :checked="allWarningsChecked" :indeterminate.prop="someWarningsChecked && !allWarningsChecked" :disabled="locked" @change="toggleAllWarnings" />
+            <span>{{ allWarningsChecked ? t('取消全选', 'Deselect all') : t('全选', 'Select all') }}</span>
+          </label>
+        </div>
         <label v-for="issue in consentWarnings" :key="issue.issue_id" class="check warning-check">
           <input type="checkbox" :checked="acknowledged.includes(issue.issue_id)" :disabled="locked" @change="confirmWarning(issue.issue_id, $event)" />
           <span>{{ errorText(issue) }}<small class="path">{{ issue.relative_path || issue.field }} · {{ issue.code }}</small></span>
