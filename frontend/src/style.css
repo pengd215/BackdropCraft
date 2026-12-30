@@ -69,6 +69,9 @@ progress::-moz-progress-bar { background: var(--blue); }
 .star-link { display: inline-flex; align-items: center; gap: 5px; color: inherit; padding: 6px 0; margin-bottom: 5px; }
 .star-link:hover, .star-link:focus-visible { color: var(--blue); text-decoration: none; }
 .star-link:hover svg { fill: #e3eaff; }
+.guide-link { display: flex; align-items: center; gap: 5px; color: inherit; padding: 6px 0; margin-bottom: 2px; border: 0; background: transparent; font-size: 12px; min-height: 0; cursor: pointer; }
+.guide-link svg { color: var(--blue); }
+.guide-link:hover, .guide-link:focus-visible { color: var(--blue); }
 .workspace { min-width: 0; }
 .topbar { min-height: 64px; border-bottom: 1px solid var(--line); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: rgba(255,255,255,.7); }
 .connection { font-size: 12px; color: var(--success); display: inline-flex; align-items: center; gap: 8px; }

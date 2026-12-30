@@ -4,6 +4,7 @@ import { asError, connection, request, unresolvedWrites, useCommand } from '../a
 import { preferences, t, type Preferences } from '../i18n'
 import type { ApiErrorBody } from '../types'
 import ErrorNotice from './ErrorNotice.vue'
+import { openOnboarding, resetOnboarding } from '../onboarding'
 import SoftwareUpdates from './SoftwareUpdates.vue'
 
 const dialog = ref<HTMLDialogElement>()
@@ -58,6 +59,11 @@ async function save() {
     dialog.value?.close()
   })
 }
+function showGuide() {
+  resetOnboarding()
+  dialog.value?.close()
+  openOnboarding()
+}
 </script>
 
 <template>
@@ -88,6 +94,10 @@ async function save() {
         <p id="priority-note" class="muted">{{ draft.single_priority
           ? t('批量处理时，当前图片完成后先处理单图，再自动继续批量。', 'After the current image finishes, process queued single images, then resume the batch.')
           : t('按提交顺序处理，单图会等当前批量任务结束。', 'Process jobs in submission order. Single images wait for the current batch to finish.') }}</p>
+        <div class="guide-row">
+          <div><strong>{{ t('新手引导', 'Getting started') }}</strong><div class="muted">{{ t('首次进入工作台时自动显示，可随时重新查看。', 'Shown automatically on first entry to the workbench; reopen it anytime.') }}</div></div>
+          <button type="button" @click="showGuide">{{ t('重新查看', 'Show again') }}</button>
+        </div>
         <SoftwareUpdates @available="available = $event" />
         <ErrorNotice :error="failure" />
         <button type="button" v-if="failure" @click="load">{{ t('重新读取设置', 'Reload settings') }}</button>
@@ -119,6 +129,9 @@ label { font-weight: 600; margin: 18px 0 6px; }
 .switch-row input:checked::before { transform: translateX(16px); }
 @media (forced-colors: active) { .switch-row input { appearance: auto; } .switch-row input::before { display: none; } }
 p { font-size: 13px; margin-bottom: 14px; }
+.guide-row { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.guide-row .muted { font-size: 12px; margin-top: 2px; }
+.guide-row button { flex-shrink: 0; }
 .actions { margin-top: 24px; justify-content: flex-end; }
 .actions button { min-width: 86px; }
 </style>
