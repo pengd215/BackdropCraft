@@ -7,7 +7,7 @@ import type { CloudCredentials, ModelName } from '../types'
 import ErrorNotice from './ErrorNotice.vue'
 
 type ProviderId = 'fal' | 'photoroom'
-type Selection = ModelName | ProviderId
+type Tab = 'local' | 'external'
 const PROVIDERS: readonly ProviderId[] = ['fal', 'photoroom']
 const providerTitle = (id: ProviderId) => id === 'fal' ? 'fal.ai · BiRefNet v2' : 'Photoroom'
 const providerDetail = (id: ProviderId) => id === 'fal'
@@ -16,7 +16,9 @@ const providerDetail = (id: ProviderId) => id === 'fal'
 
 const dialog = ref<HTMLDialogElement>()
 const catalog = ref<Catalog>()
-const selected = ref<Selection>('u2net')
+const tab = ref<Tab>('local')
+const localChoice = ref<ModelName>('u2net')
+const providerChoice = ref<ProviderId>('fal')
 const directory = ref('')
 const accepted = ref(false)
 const scanning = ref(false)
@@ -26,19 +28,17 @@ const command = useCommand()
 const state = computed(() => capabilities.value!.model_setup!)
 const activeLocalId = computed(() => options.find(m => capabilities.value?.runtime.model_id?.startsWith(m.id + '-'))?.id)
 const activeEngine = computed(() => capabilities.value?.runtime.active_engine || 'local')
-const isLocal = computed(() => selected.value !== 'fal' && selected.value !== 'photoroom')
-const localSelection = computed<ModelName>(() => isLocal.value ? selected.value as ModelName : 'u2net')
-const providerId = computed<ProviderId | null>(() => isLocal.value ? null : selected.value as ProviderId)
-const installed = computed(() => catalog.value?.installed[localSelection.value])
-const localCurrent = computed(() => isLocal.value && activeEngine.value === 'local' && selected.value === activeLocalId.value && runtimeReady.value)
+const isLocal = computed(() => tab.value === 'local')
+const installed = computed(() => catalog.value?.installed[localChoice.value])
+const localCurrent = computed(() => isLocal.value && activeEngine.value === 'local' && localChoice.value === activeLocalId.value && runtimeReady.value)
 const cloud = ref<CloudCredentials>()
 const cloudKey = ref('')
 const cloudMessage = ref('')
 const cloudError = ref('')
 const cloudLoading = ref(false)
-const providerInfo = computed(() => cloud.value?.providers.find(item => item.id === providerId.value))
+const providerInfo = computed(() => cloud.value?.providers.find(item => item.id === providerChoice.value))
 const configured = computed(() => !!providerInfo.value?.configured)
-const externalCurrent = computed(() => !isLocal.value && activeEngine.value === selected.value)
+const externalCurrent = computed(() => !isLocal.value && activeEngine.value === providerChoice.value)
 const status = computed(() => state.value.purpose && state.value.purpose !== 'models' ? '' : progressLabel(state.value))
 const busy = computed(() => !!status.value || !!pending.value || command.locked.value || scanning.value || cloudLoading.value)
 const blocked = computed(() => !!queue.value?.active_job_id || (!!queue.value?.queued_count && queue.value.dispatch_state !== 'recovery_required'))
@@ -72,10 +72,14 @@ async function scan(folder = '', chooseActive = false) {
     ])
     if (id !== scanId) return
     const engine = activeEngine.value
+    const preferred = preferredModel(result, activeLocalId.value)
     if (chooseActive && !folder && engine !== 'local' && cred?.providers.some(item => item.id === engine)) {
-      selected.value = engine as ProviderId
+      localChoice.value = preferred
+      providerChoice.value = engine as ProviderId
+      tab.value = 'external'
     } else if (chooseActive || isLocal.value) {
-      selected.value = preferredModel(result, activeLocalId.value)
+      localChoice.value = preferred
+      if (chooseActive) tab.value = 'local'
     }
     catalog.value = folder && catalog.value
       ? { ...result, installed: { ...catalog.value.installed, ...result.installed } } : result
@@ -109,7 +113,8 @@ watch(() => connection.authorized, allowed => {
   if (!allowed) dialog.value?.close()
   else if (command.locked.value) open()
 })
-watch(selected, () => { accepted.value = false; error.value = ''; cloudMessage.value = ''; cloudError.value = ''; cloudKey.value = '' })
+watch(localChoice, () => { accepted.value = false; error.value = '' })
+watch(providerChoice, () => { cloudMessage.value = ''; cloudError.value = ''; cloudKey.value = '' })
 watch([state, pending], ([next, operation]) => {
   if (!operation) return
   if (next.operation !== operation) {
@@ -145,7 +150,7 @@ async function apply(history = false) {
   if (!isLocal.value || !allow.value || (!history && (!catalog.value || !accepted.value))) return
   error.value = ''
   const choice = history ? { selection: null } : {
-    selection: localSelection.value, directory: installed.value ?? null,
+    selection: localChoice.value, directory: installed.value ?? null,
     acknowledge_experimental: accepted.value, download: !installed.value,
   }
   await command.execute('/models/choice', choice, track)
@@ -170,13 +175,13 @@ async function postJson<T>(path: string, data: unknown): Promise<T> {
 }
 
 async function testCloud() {
-  if (!canTest.value || !providerId.value) return
+  if (!canTest.value || isLocal.value) return
   cloudLoading.value = true
   cloudMessage.value = ''
   cloudError.value = ''
   try {
     const result = await postJson<{ ok: boolean; latency_ms: number; credentials: CloudCredentials }>(
-      '/cloud-credentials/test', { provider: providerId.value, api_key: cloudKey.value.trim() || null },
+      '/cloud-credentials/test', { provider: providerChoice.value, api_key: cloudKey.value.trim() || null },
     )
     cloud.value = result.credentials
     cloudKey.value = ''
@@ -188,14 +193,14 @@ async function testCloud() {
 }
 
 async function clearCloud() {
-  if (!canClear.value || !providerId.value) return
+  if (!canClear.value || isLocal.value) return
   cloudLoading.value = true
   cloudMessage.value = ''
   cloudError.value = ''
-  const wasActive = activeEngine.value === providerId.value
+  const wasActive = activeEngine.value === providerChoice.value
   try {
     const result = await postJson<{ cleared: boolean; credentials: CloudCredentials }>(
-      '/cloud-credentials/clear', { provider: providerId.value },
+      '/cloud-credentials/clear', { provider: providerChoice.value },
     )
     cloud.value = result.credentials
     cloudKey.value = ''
@@ -209,7 +214,7 @@ async function clearCloud() {
 }
 
 async function enableExternal() {
-  if (!providerId.value || !canEnable.value) return
+  if (isLocal.value || !canEnable.value) return
   cloudLoading.value = true
   cloudMessage.value = ''
   cloudError.value = ''
@@ -217,14 +222,14 @@ async function enableExternal() {
     const key = cloudKey.value.trim()
     if (key || !configured.value) {
       const tested = await postJson<{ credentials: CloudCredentials }>(
-        '/cloud-credentials/test', { provider: providerId.value, api_key: key },
+        '/cloud-credentials/test', { provider: providerChoice.value, api_key: key },
       )
       cloud.value = tested.credentials
       cloudKey.value = ''
     }
-    await postJson('/models/active', { engine: providerId.value })
+    await postJson('/models/active', { engine: providerChoice.value })
     await refreshSystem()
-    notice.value = t('已启用 ', 'Enabled ') + providerTitle(providerId.value)
+    notice.value = t('已启用 ', 'Enabled ') + providerTitle(providerChoice.value)
     window.setTimeout(() => { notice.value = '' }, 4000)
     dialog.value?.close()
   } catch (cause) {
@@ -243,8 +248,18 @@ async function enableExternal() {
     <dialog ref="dialog" aria-labelledby="model-title" @cancel.prevent="close">
       <div class="model-body">
         <div class="model-head">
-          <div><h2 id="model-title" autofocus tabindex="-1">{{ tr(title) }}</h2><p>{{ tr('默认在本机处理；外部 API 模型由你提供密钥，启用后图片会离开本机。') }}</p></div>
+          <div><h2 id="model-title" autofocus tabindex="-1">{{ tr(title) }}</h2><p>{{ tr('默认在本机处理；外部模型由你提供 API Key，启用后图片会离开本机。') }}</p></div>
           <button class="quiet dismiss" :aria-label="tr('关闭模型设置')" @click="close" :disabled="command.busy.value">×</button>
+        </div>
+        <div class="model-tabs" role="tablist" :aria-label="tr('模型类型')">
+          <button type="button" role="tab" :aria-selected="tab === 'local'" :class="{ selected: tab === 'local' }" @click="tab = 'local'">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v2m6-2v2M9 20v2m6-2v2M2 9h2m-2 6h2m16-6h2m-2 6h2"/></svg>
+            {{ tr('本机模型') }}
+          </button>
+          <button type="button" role="tab" :aria-selected="tab === 'external'" :class="{ selected: tab === 'external' }" @click="tab = 'external'">
+            <svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-.8-9.9 6 6 0 0 1 11.6 1.4A4.2 4.2 0 0 1 17.5 18z"/></svg>
+            {{ tr('外部模型') }}
+          </button>
         </div>
         <div v-if="status || pending" class="transfer" role="status">
           <strong>{{ tr(options.find(item => item.id === state.selection)?.title || '') }}</strong>
@@ -254,11 +269,10 @@ async function enableExternal() {
           <button v-if="state.phase === 'downloading'" :disabled="command.locked.value" @click="cancel">{{ tr('取消下载') }}</button>
           <small>{{ tr('关闭此窗口后，设置会在后台继续。') }}</small>
         </div>
-        <template v-else>
-          <h3 class="group-title">{{ tr('本机模型') }}</h3>
+        <template v-else-if="tab === 'local'">
           <div class="choices" role="group" :aria-label="tr('本机模型')">
             <button v-for="item in options" :key="item.id" class="choice" :disabled="scanning || cloudLoading"
-              :aria-pressed="selected === item.id" @click="selected = item.id">
+              :aria-pressed="localChoice === item.id" @click="localChoice = item.id">
               <span class="choice-head">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                   <path v-if="item.id !== 'u2netp'" d="M9 3H5a2 2 0 0 0-2 2v4m12-6h4a2 2 0 0 1 2 2v4M3 15v4a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-4M12 7l1.5 3.5L17 12l-3.5 1.5L12 17l-1.5-3.5L7 12l3.5-1.5z"/>
@@ -271,11 +285,28 @@ async function enableExternal() {
               <span class="availability" :class="{ ready: catalog?.installed[item.id] }">{{ scanning ? tr('正在检测…') : !catalog ? tr('未检测') : activeEngine === 'local' && activeLocalId === item.id && runtimeReady ? tr('当前使用') : catalog.installed[item.id] ? tr('本机已校验') : tr('需要下载') }}</span>
             </button>
           </div>
-          <h3 class="group-title">{{ tr('外部 API 模型（自带密钥）') }}</h3>
-          <p class="group-note">{{ tr('使用你自己的 API Key；启用后图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度。') }}</p>
-          <div class="choices external" role="group" :aria-label="tr('外部 API 模型')">
+          <details v-show="!scanning || !!catalog" class="directory" :open="!!directory">
+            <summary>{{ tr('本机模型目录') }}</summary>
+            <p class="path">{{ installed ? tr('已校验') : tr('安装位置') }} · {{ installed || catalog?.destination }}</p>
+            <div class="folder-row">
+              <input :aria-label="tr('本机模型文件夹')" v-model="directory" :placeholder="tr('粘贴其他模型文件夹的完整路径')" @keydown.enter.prevent="scan(directory.trim())" />
+              <button v-if="catalog?.can_browse" :disabled="busy || !!unresolvedWrites.size" @click="browse">{{ tr('浏览…') }}</button>
+              <button :disabled="scanning" @click="scan(directory.trim())">{{ tr('重新检测') }}</button>
+            </div>
+          </details>
+          <p v-if="blocked" class="warning" role="status">{{ tr('任务正在处理或排队，请等队列清空后再切换。') }}</p>
+          <template v-else-if="catalog && !localCurrent">
+            <p v-if="!installed" class="source">{{ tr('将从 GitHub 的 rembg 发布页下载') }} {{ localChoice }}{{ tr('.onnx，校验后启用。') }}</p>
+            <label class="confirm"><input type="checkbox" v-model="accepted" :disabled="scanning" />
+              <span>{{ tr('我了解模型为实验版本，转换来源尚未完整核验，抠图效果需自行检查。启用后将记住本次选择。') }}</span>
+            </label>
+          </template>
+          <p v-if="error" role="alert" class="failure">{{ tr(error) }}</p>
+        </template>
+        <template v-else>
+          <div class="choices external" role="group" :aria-label="tr('外部模型')">
             <button v-for="id in PROVIDERS" :key="id" class="choice" :disabled="scanning || cloudLoading"
-              :aria-pressed="selected === id" @click="selected = id">
+              :aria-pressed="providerChoice === id" @click="providerChoice = id">
               <span class="choice-head">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M7 18a5 5 0 0 1-.8-9.9 6 6 0 0 1 11.6 1.4A4.2 4.2 0 0 1 17.5 18z"/>
@@ -287,8 +318,7 @@ async function enableExternal() {
               <span class="availability" :class="{ ready: cloud?.providers.find(item => item.id === id)?.configured }">{{ activeEngine === id ? tr('当前使用') : cloud?.providers.find(item => item.id === id)?.configured ? tr('已配置 · ****') + (cloud?.providers.find(item => item.id === id)?.last4 || '') : tr('需要密钥') }}</span>
             </button>
           </div>
-
-          <section v-if="!isLocal" class="cloud-panel" aria-live="polite">
+          <section class="cloud-panel" aria-live="polite">
             <p class="privacy">{{ t('启用后图片会离开本机，发送给你选择的 fal.ai 或 Photoroom；由用户自行承担厂商条款、费用与额度。API Key 使用 Windows DPAPI 加密保存在本机，不会上传到 BackdropCraft；仅使用外部模型时上传原图。', 'When enabled, images leave this computer and are sent to fal.ai or Photoroom that you choose; provider terms, fees and quotas are your responsibility. The API key is stored locally encrypted with Windows DPAPI and is never sent to BackdropCraft. Only external-model plans upload the original image.') }}</p>
             <p class="cloud-state" role="status">
               <template v-if="providerInfo">{{ configured ? t('已保存密钥', 'Key saved') + ' · ****' + (providerInfo.last4 || '') : t('尚未配置', 'Not configured') }}</template>
@@ -305,40 +335,20 @@ async function enableExternal() {
             <p v-if="cloudMessage" class="success-text" role="status">{{ cloudMessage }}</p>
             <p v-if="cloudError" class="failure" role="alert">{{ cloudError }}</p>
           </section>
-
-          <template v-if="isLocal">
-            <details v-show="!scanning || !!catalog" class="directory" :open="!!directory">
-              <summary>{{ tr('本机模型目录') }}</summary>
-              <p class="path">{{ installed ? tr('已校验') : tr('安装位置') }} · {{ installed || catalog?.destination }}</p>
-              <div class="folder-row">
-                <input :aria-label="tr('本机模型文件夹')" v-model="directory" :placeholder="tr('粘贴其他模型文件夹的完整路径')" @keydown.enter.prevent="scan(directory.trim())" />
-                <button v-if="catalog?.can_browse" :disabled="busy || !!unresolvedWrites.size" @click="browse">{{ tr('浏览…') }}</button>
-                <button :disabled="scanning" @click="scan(directory.trim())">{{ tr('重新检测') }}</button>
-              </div>
-            </details>
-            <p v-if="blocked" class="warning" role="status">{{ tr('任务正在处理或排队，请等队列清空后再切换。') }}</p>
-            <template v-else-if="catalog && !localCurrent">
-              <p v-if="!installed" class="source">{{ tr('将从 GitHub 的 rembg 发布页下载') }} {{ localSelection }}{{ tr('.onnx，校验后启用。') }}</p>
-              <label class="confirm"><input type="checkbox" v-model="accepted" :disabled="scanning" />
-                <span>{{ tr('我了解模型为实验版本，转换来源尚未完整核验，抠图效果需自行检查。启用后将记住本次选择。') }}</span>
-              </label>
-            </template>
-            <p v-if="error" role="alert" class="failure">{{ tr(error) }}</p>
-          </template>
-          <div class="model-actions">
-            <template v-if="isLocal">
-              <button class="quiet" :disabled="!allow" @click="apply(true)">{{ tr('仅查看历史') }}</button>
-              <button v-if="localCurrent" class="primary" @click="close">{{ tr('返回工作台') }}</button>
-              <button v-else-if="!catalog && !scanning" @click="scan('', false)">{{ tr('重新检测') }}</button>
-              <button v-else class="primary" :disabled="!allow || !accepted" @click="apply()">{{ scanning ? tr('正在检测…') : installed ? tr('启用模型') : tr('下载并启用') }}</button>
-            </template>
-            <template v-else>
-              <button class="quiet" :disabled="command.busy.value" @click="close">{{ tr('返回工作台') }}</button>
-              <button v-if="externalCurrent" class="primary" @click="close">{{ tr('当前使用') }}</button>
-              <button v-else class="primary" :disabled="!canEnable" @click="enableExternal">{{ cloudLoading ? tr('正在连接…') : (configured && !cloudKey.trim()) ? tr('启用模型') : tr('测试并启用') }}</button>
-            </template>
-          </div>
         </template>
+        <div class="model-actions">
+          <template v-if="tab === 'local'">
+            <button class="quiet" :disabled="!allow" @click="apply(true)">{{ tr('仅查看历史') }}</button>
+            <button v-if="localCurrent" class="primary" @click="close">{{ tr('返回工作台') }}</button>
+            <button v-else-if="!catalog && !scanning" @click="scan('', false)">{{ tr('重新检测') }}</button>
+            <button v-else class="primary" :disabled="!allow || !accepted" @click="apply()">{{ scanning ? tr('正在检测…') : installed ? tr('启用模型') : tr('下载并启用') }}</button>
+          </template>
+          <template v-else>
+            <button class="quiet" :disabled="command.busy.value" @click="close">{{ tr('返回工作台') }}</button>
+            <button v-if="externalCurrent" class="primary" @click="close">{{ tr('当前使用') }}</button>
+            <button v-else class="primary" :disabled="!canEnable" @click="enableExternal">{{ cloudLoading ? tr('正在连接…') : (configured && !cloudKey.trim()) ? tr('启用模型') : tr('测试并启用') }}</button>
+          </template>
+        </div>
         <ErrorNotice :error="command.error.value" :retry="command.retryable.value" :busy="command.busy.value" @retry="command.retry" />
       </div>
     </dialog>
@@ -357,11 +367,14 @@ dialog::backdrop { background: #101f3970; backdrop-filter: blur(3px); }
 .model-head, .model-actions { justify-content: space-between; }
 h2:focus { outline: none; }
 h2 { font-size: 22px; margin-bottom: 4px; }
-.model-head p, .description, .source, .confirm, .directory, .transfer small, .group-note, .test-note { font-size: 13px; color: var(--muted); }
-.group-title { margin: 18px 0 8px; font-size: 14px; }
-.group-note { margin: 0 0 10px; line-height: 1.5; }
+.model-head p, .description, .source, .confirm, .directory, .transfer small, .test-note { font-size: 13px; color: var(--muted); }
+.model-tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 16px 0 16px; border-radius: 8px; background: #e5eaf3; }
+.model-tabs button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 16px; border: none; border-radius: 6px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.model-tabs button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.model-tabs button.selected { background: white; color: var(--blue); font-weight: 600; box-shadow: 0 1px 4px #21396522; }
 .dismiss { font-size: 24px; color: var(--muted); align-self: flex-start; padding: 0; width: 32px; }
-.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.choices.external { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choice { text-align: left; display: grid; gap: 8px; padding: 13px 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; }
 .choice[aria-pressed="true"] { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
 .choice-head { align-items: center; }
