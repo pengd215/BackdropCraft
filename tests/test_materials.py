@@ -260,12 +260,14 @@ def test_globals_valid_matrix(plan_data, logo, watermark, background):
         "product_mode": False,
         "products": None,
         "repair_path": None,
+        "engine": "local",
     }
     assert PlanRequest.model_validate_json(json.dumps(plan_data)).model_dump() == {
         **plan_data,
         "product_mode": False,
         "products": None,
         "repair_path": None,
+        "engine": "local",
     }
 
 
@@ -468,6 +470,7 @@ def test_enabled_ratio_and_output_policies(plan_data, ratio):
         "product_mode": False,
         "products": None,
         "repair_path": None,
+        "engine": "local",
     }
 
 
@@ -714,3 +717,21 @@ def test_model_validation_does_not_mutate_inputs(plan_data):
     with pytest.raises(ValidationError):
         PlanRequest.model_validate(plan_data)
     assert plan_data == invalid
+
+
+@pytest.mark.parametrize("engine", ["local", "fal", "photoroom"])
+def test_plan_engine_accepts_local_and_configured_providers(plan_data, engine):
+    plan_data["engine"] = engine
+    assert PlanRequest.model_validate(plan_data).engine == engine
+
+
+@pytest.mark.parametrize("value", ["openai", "FAL", "photoroom ", None, True, 1])
+def test_plan_engine_rejects_unknown_values(plan_data, value):
+    plan_data["engine"] = value
+    with pytest.raises(ValidationError):
+        PlanRequest.model_validate(plan_data)
+
+
+def test_plan_engine_defaults_to_local(plan_data):
+    assert "engine" not in plan_data
+    assert PlanRequest.model_validate(plan_data).engine == "local"

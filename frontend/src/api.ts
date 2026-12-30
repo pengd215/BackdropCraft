@@ -7,7 +7,15 @@ export class ApiError extends Error {
 export const connection = reactive({ authorized: false, initializing: true, offline: false, lastSync: '', csrf: '', error: null as ApiErrorBody | null })
 export const capabilities = shallowRef<Capabilities | null>(null)
 export const queue = shallowRef<Queue | null>(null)
-export const runtimeReady = computed(() => !!capabilities.value?.runtime.model_ready && !!capabilities.value?.runtime.worker_ready && capabilities.value.runtime.blocking_reasons.length === 0)
+export const runtimeReady = computed(() => {
+  const runtime = capabilities.value?.runtime
+  if (!runtime?.worker_ready) return false
+  if (runtime.engines?.length) {
+    const active = runtime.active_engine || 'local'
+    return runtime.engines.some(engine => engine.id === active && engine.ready)
+  }
+  return !!runtime.model_ready && runtime.blocking_reasons.length === 0
+})
 export const id = encodeURIComponent
 export const mediaUrl = (mediaId: string) => `/api/v1/media/${id(mediaId)}`
 export function query(path: string, params: Record<string, string | number | boolean | null | undefined>) {

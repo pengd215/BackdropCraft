@@ -27,6 +27,9 @@ _COMMON = {
     "output_shape": [1, 1, 320, 320],
     "normalize_mean": [0.485, 0.456, 0.406],
     "normalize_std": [0.229, 0.224, 0.225],
+    "postprocess": "minmax",
+    "threads": 1,
+    "installer_payload": True,
 }
 
 U2NETP = {
@@ -53,9 +56,42 @@ U2NET = {
     **_COMMON,
 }
 
-MODEL_SPECS: dict[str, dict] = {"u2netp": U2NETP, "u2net": U2NET}
-# Ordered as the launcher presents them: the better-masking weight first, fastest last.
-MODEL_SELECTIONS: tuple[str, ...] = ("u2net", "u2netp")
+BIREFNET_LITE = {
+    "model_id": "birefnet-lite-rembg-v0.0.0",
+    "selection": "birefnet-lite",
+    "filename": "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx",
+    "bytes": 224005088,
+    "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+    "upstream_md5": "4fab47adc4ff364be1713e97b7e66334",
+    "source_url": (
+        "https://github.com/danielgatis/rembg/releases/download/v0.0.0/"
+        "BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx"
+    ),
+    "asset_api_url": "https://api.github.com/repos/danielgatis/rembg/releases/assets/188373238",
+    "upstream_license": "MIT",
+    "license_evidence": "https://github.com/ZhengPeng7/BiRefNet#commercial-use-of-the-released-weights",
+    "license_url": "https://github.com/ZhengPeng7/BiRefNet/blob/main/LICENSE",
+    "license_notice": "BiRefNet (MIT): https://github.com/ZhengPeng7/BiRefNet",
+    "conversion_provenance": "rembg-release-onnx",
+    "sha256_provenance": "locally-computed-after-upstream-md5-and-size-verification",
+    "experimental_only": True,
+    "input_size": [1024, 1024],
+    "input_shape": [1, 3, 1024, 1024],
+    "output_shape": [1, 1, 1024, 1024],
+    "normalize_mean": [0.485, 0.456, 0.406],
+    "normalize_std": [0.229, 0.224, 0.225],
+    "postprocess": "sigmoid_minmax",
+    "threads": 4,
+    "installer_payload": False,
+}
+
+MODEL_SPECS: dict[str, dict] = {
+    "u2netp": U2NETP,
+    "u2net": U2NET,
+    "birefnet-lite": BIREFNET_LITE,
+}
+# Ordered as the launcher presents them: best quality first, fastest last.
+MODEL_SELECTIONS: tuple[str, ...] = ("u2net", "birefnet-lite", "u2netp")
 
 
 def model_spec(selection: str) -> dict:
@@ -64,7 +100,7 @@ def model_spec(selection: str) -> dict:
     except KeyError:
         raise AppError(
             "MODEL_NOT_SUPPORTED",
-            "只支持显式选择本机已核验的实验模型 u2netp 或 u2net，不自动回退。",
+            "只支持显式选择本机已核验的模型 u2net、birefnet-lite 或 u2netp，不自动回退。",
             422,
         ) from None
     return dict(spec)

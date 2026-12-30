@@ -9,6 +9,8 @@ import { pendingJobActions } from './jobActions'
 import { dateTime } from './format'
 import type { Queue } from './types'
 import ModelPicker from './components/ModelPicker.vue'
+import OnboardingGuide from './components/OnboardingGuide.vue'
+import { hasSeenOnboarding, openOnboarding } from './onboarding'
 import ErrorNotice from './components/ErrorNotice.vue'
 const route = useRoute()
 // Do not destroy frozen pending commands if the session expires mid-request.
@@ -24,6 +26,8 @@ watch(recovery.error, failure => {
   }
 })
 const metadata = computed(() => capabilities.value?.runtime.model_metadata || capabilities.value?.model_metadata)
+const guideEligible = computed(() => entered.value && connection.authorized && !!capabilities.value && !capabilities.value.model_setup?.prompt)
+watch(guideEligible, ready => { if (ready && !hasSeenOnboarding()) openOnboarding() }, { immediate: true })
 async function confirmRecovery() {
   const current = queue.value
   if (!current?.recovery_generation || recovery.locked.value || unresolvedWrites.size > 0) return
@@ -39,6 +43,10 @@ async function confirmRecovery() {
       <RouterLink to="/workbench" class="brand" :aria-label="tr('BackdropCraft 工作台')"><img src="/assets/brand.svg" width="28" height="28" alt="" /><span>BackdropCraft</span></RouterLink>
       <nav :aria-label="tr('主要导航')"><RouterLink to="/dashboard"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 3h7v9H3zM14 3h7v5h-7zM3 16h7v5H3zM14 12h7v9h-7z"/></svg>{{ tr('仪表盘') }}</RouterLink><RouterLink to="/workbench"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v16H4zM4 15l5-5 5 5 3-3 3 3M15 8h1"/></svg>{{ tr('工作台') }}</RouterLink><RouterLink to="/jobs" :class="{ 'router-link-active': route.path.startsWith('/jobs') }"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg>{{ tr('任务进度') }}</RouterLink></nav>
       <div class="sidebar-footer">
+        <button class="guide-link" type="button" @click="openOnboarding">
+          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.7-1.5 1.2-1.5 2.2"/><path d="M12 17h.01"/></svg>
+          {{ tr('新手引导') }}
+        </button>
         <a class="star-link" href="https://github.com/pengd215/BackdropCraft" target="_blank" rel="noopener noreferrer"
            :title="t('喜欢这个工具？欢迎给作者点个 Star', 'Enjoy BackdropCraft? Give it a star on GitHub')">
           <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9Z"/></svg>
@@ -71,6 +79,7 @@ async function confirmRecovery() {
       <footer class="page-footer">{{ tr('成品保存在你指定的本机目录。浏览器“另存副本”不会改变保存位置。') }}</footer>
     </div>
   </div>
+  <OnboardingGuide />
 </template>
 
 <style>

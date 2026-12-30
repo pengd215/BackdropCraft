@@ -46,6 +46,12 @@ def _input_tensor(np, image, model):
     return np.ascontiguousarray(rgb_values.transpose(2, 0, 1)[None], dtype=np.float32)
 
 
+def _postprocess_prediction(np, prediction, postprocess: str):
+    if postprocess == "sigmoid_minmax":
+        return 1.0 / (1.0 + np.exp(-np.clip(prediction, -60.0, 60.0)))
+    return prediction
+
+
 def _background_design(xs, ys, width, height):
     import numpy as np
 
@@ -158,6 +164,7 @@ class CutoutSession:
         self.model_dir = model_dir
         self.selection = selection
         self.model = model_spec(selection)
+        self.engine_id = "local"
         verified_model_bytes(model_dir, selection)
         self._session = None
         self.runtime_details = {}
@@ -166,7 +173,8 @@ class CutoutSession:
         started = time.perf_counter()
         np, ort = _dependencies()
         options = ort.SessionOptions()
-        options.intra_op_num_threads = 1
+        threads = int(self.model.get("threads", 1))
+        options.intra_op_num_threads = threads
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
 
@@ -201,7 +209,7 @@ class CutoutSession:
             "rembg": version("rembg"),
             "onnxruntime": ort.__version__,
             "numpy": np.__version__,
-            "intra_op_threads": 1,
+            "intra_op_threads": threads,
             "inter_op_threads": 1,
             "session_load_ms": round((time.perf_counter() - started) * 1000, 3),
             "inference_count": 0,
@@ -226,6 +234,9 @@ class CutoutSession:
             prediction = outputs[0][0, 0]
             if not np.isfinite(prediction).all():
                 raise AppError("MODEL_OUTPUT_INVALID", "模型输出含无效数值，未生成成品。", 500)
+            prediction = _postprocess_prediction(
+                np, prediction, self.model.get("postprocess", "minmax")
+            )
             low, high = float(prediction.min()), float(prediction.max())
             if high - low <= 1e-8:
                 raise AppError(

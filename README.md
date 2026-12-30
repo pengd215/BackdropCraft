@@ -1,8 +1,8 @@
 # BackdropCraft
 
-**[下载 BackdropCraft v1.2.1 · Windows 10/11 x64](https://github.com/pengd215/BackdropCraft/releases/download/v1.2.1/BackdropCraft-Setup-1.2.1-x64.exe)** ｜ 让产品图换背景，简单、有序、不上云。
+**[下载 BackdropCraft v1.3.0 · Windows 10/11 x64](https://github.com/pengd215/BackdropCraft/releases/download/v1.3.0/BackdropCraft-Setup-1.3.0-x64.exe)** ｜ 让产品图换背景，简单、有序、默认本机处理。
 
-本地运行的商品图批量处理工具：AI 抠图、背景替换、Logo、图片水印与画布比例调整，全部在你自己的电脑上完成，图片不上传云端，不登录、不联网也能用。
+本地运行的商品图批量处理工具：AI 抠图、背景替换、Logo、图片水印与画布比例调整，默认全部在你自己的电脑上完成，图片不上传云端，不登录、不联网也能用。只有你主动在「模型设置」选择外部 API 模型并填写自带 API Key 时，图片才会发送给你选择的厂商。
 
 Local-first product image processing — AI background removal, batch compositing, logos and watermarks, running entirely on your own machine.
 
@@ -10,29 +10,40 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 普通用户安装桌面版
 
-在 [1.2.1 发布页](https://github.com/pengd215/BackdropCraft/releases/tag/v1.2.1) 可获取安装向导、校验文件、备用 ZIP 和对应源码。
+在 [1.3.0 发布页](https://github.com/pengd215/BackdropCraft/releases/tag/v1.3.0) 可获取安装向导、校验文件、备用 ZIP 和对应源码。
 
-**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-1.2.1-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。本版安装包尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
+**推荐使用 Windows 10/11 x64 安装向导**。下载一个文件 `BackdropCraft-Setup-1.3.0-x64.exe`，双击后按提示安装，保留默认的桌面快捷方式即可。无需解压、运行脚本或安装开发工具。本版安装包尚未签名，请从可信发布渠道获取并核对 SHA256。若系统策略阻止安装，请联系设备管理员。
 
-**安装包约 52 MB**，不包含模型。首次体验建议先选快速模式（约 4.4 MB）。只想查看界面时，可以选择「仅查看历史」。
+**安装包约 52 MB**，不包含模型。首次体验建议先选快速模式（约 4.4 MB）或高清模式（约 168 MB）；需要更强的镂空与细边可选增强模式 BiRefNet（约 214 MB，CPU 较慢）。只想查看界面时，可以选择「仅查看历史」。
 
-安装器会检查 .NET Framework 4.6.2 和 WebView2。若缺少 WebView2，确认后由微软引导程序联网安装。若系统缺少 .NET Framework，请先通过 Windows 更新补齐。首次打开 BackdropCraft 时，选择快速或高清模式，确认模型说明后下载。已下载模型也可从本地目录加载。
+安装器会检查 .NET Framework 4.6.2 和 WebView2。若缺少 WebView2，确认后由微软引导程序联网安装。若系统缺少 .NET Framework，请先通过 Windows 更新补齐。首次打开 BackdropCraft 时，选择快速、高清或增强模式，确认模型说明后下载。已下载模型也可从本地目录加载。
 
 升级时先退出 BackdropCraft，再双击新版安装包。向导安装在当前用户的 `%LOCALAPPDATA%\Programs\BackdropCraft\Desktop`。卸载请在 Windows 设置的“应用”中搜索“BackdropCraft”。卸载保留原图、成图、模型、设置及任务记录。此前手动解压或脚本安装的旧版目录也会保留。
 
 ### 检查更新
 
-打开「系统设置 → 软件更新 → 检查更新」。可查看更新说明、选择比当前版本更高的稳定版或体验版。首次使用此功能需先取得带该入口的版本。开发分支提交不会触发更新提醒。
+打开「系统设置 → 软件更新 → 检查更新」。可查看更新说明、选择比当前版本更高的稳定版或体验版。首次使用此功能需先取得带该入口的版本。开发分支提交不会触发更新提醒。**检查更新需要访问 GitHub，若提示失败请先开启系统代理后重试。**
 
 默认手动检查。勾选启动时自动检查后，每 24 小时最多自动查询一次。检查只访问本项目的 GitHub 公开发布信息，版本记录和偏好保存在本机。新稳定版有安装包和校验文件时，系统设置旁会出现小蓝点。可跳过当前推荐，也可随时恢复提醒。
 
-点击「下载安装包」会打开系统浏览器。等所有任务完成，退出 BackdropCraft，核对 SHA256 后双击安装。程序不会代替你运行安装包。若网络受限，应用会提示信息不完整，仍可继续出图。
+点击「下载安装包」会打开系统浏览器。等所有任务完成，**先从托盘图标右键选择「退出」**（不能只关窗口），核对 SHA256 后双击安装。若旧程序仍在运行，安装向导会提示并可点击「重试」继续，不会强制结束正在运行的任务。程序不会代替你运行安装包。若网络受限，应用会提示需要开启代理，仍可继续出图。
+
+### 外部 API 模型（自带密钥，可选）
+
+顶部「模型设置」统一选择本机模型或外部 API 模型，支持 **腾讯云数据万象（商品抠图）**、**火山引擎 AI MediaKit（智能抠图）**、**fal.ai（BiRefNet v2）** 与 **Photoroom**：
+
+- 选择外部模型后填写自己的凭据（不是 BackdropCraft 账号，不需要充值）：腾讯云需填写 SecretId、SecretKey、COS 存储桶（名称-APPID）与 Region；火山引擎填写 AI MediaKit 的控制台 API Key；fal.ai / Photoroom 填写 API Key。点击「测试连接」或「测试并启用」；测试会向厂商发送一张 256×256 测试图，可能产生少量费用。成功后凭据使用 **Windows DPAPI（绑定当前用户）** 加密保存在本机数据库，界面只显示脱敏摘要（如存储桶/地域/后 4 位）。
+- 开关随时可清除：即使 Key 未保存、测试失败或界面处于错误状态，也可以点「清除密钥」清空输入并删除已保存 Key；若正在使用该外部模型会自动切回本机模型。任务处理中服务端会拒绝清除。
+- 启用后图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度；API Key 不会上传到 BackdropCraft。模型设置里有同样的隐私说明。
+- 当前模型为外部模型时，计划快照会冻结引擎与版本；厂商只返回透明结果，BackdropCraft 只取其 alpha 并缩放到原图尺寸，商品原始像素、本地排版/亮度/水印/导出流程不变。
+- 腾讯云使用你自己的 COS 存储桶临时上传原图（`backdropcraft-temp/` 前缀），调用 `GoodsMatting` 后删除临时对象；需已开通 COS 与数据万象商品抠图权限。火山引擎通过 `mediakit://` 预签名上传后调用同步抠图接口；临时媒体按火山引擎规则清理。
+- 检查更新或测试外部连接失败时，先确认网络；无法访问 GitHub 或厂商服务时请开启系统代理后重试。
 
 ### 备用 ZIP 安装方式
 
 1. 在 Windows 10/11 x64 上，下载附件 `BackdropCraft-Desktop-Setup-<版本号>.zip`，将外层 ZIP 全部解压到本机普通目录。请保留里面的 ZIP 文件原样。
 2. 双击 `Install-BackdropCraft.cmd`。若提示缺少 [Microsoft WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，安装微软提供的 Evergreen Runtime 后再试。无需 Git、Python 或 Node.js。
-3. 双击桌面「BackdropCraft」。首次使用时选择快速或高清模式，阅读实验模型说明并确认下载。程序不会默认下载模型。若安装脚本受系统策略限制，可手动解压内层 `BackdropCraft-windows-x64.zip`，保留整个文件夹并打开其中的 `BackdropCraft.exe`。
+3. 双击桌面「BackdropCraft」。首次使用时选择快速、高清或增强模式，阅读实验模型说明并确认下载。程序不会默认下载模型。若安装脚本受系统策略限制，可手动解压内层 `BackdropCraft-windows-x64.zip`，保留整个文件夹并打开其中的 `BackdropCraft.exe`。
 4. 安装后应用存放在 `%LOCALAPPDATA%\Programs\BackdropCraft`，模型与历史保存在 `%LOCALAPPDATA%\BackdropCraft`。升级保留旧程序目录以供回退。首次使用需联网下载，已有本地模型可直接选择。
 
 ### Windows 版占用参考
@@ -119,7 +130,7 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 当前状态
 
-**v1.2.1（2026-12-29）** 修复成图排版与抠图孔洞/边缘残留，新增 1:1 画布与「首张预览、确认亮度后批量产出」；Windows x64 独立工作台、按产品目录批量处理、单图优先、双语设置和 GitHub 更新检查保持不变。升级前先等待任务结束并退出旧版。安装程序尚未签名，模型需用户自行确认启用。
+**v1.3.0（2026-12-30）** 新增可选本地增强模型 BiRefNet（`birefnet-lite`，MIT）与「模型设置」统一模型选择：本机模型或外部 API 模型（腾讯云数据万象、火山引擎 AI MediaKit、fal.ai、Photoroom；自带凭据，Windows DPAPI 加密保存，隐私说明随模型设置展示，清除密钥始终可用）；默认仍为本机 u2net/u2netp，不提供中转账号或充值。检查更新增加代理提示，安装向导支持退出旧程序后点击重试继续安装。升级前先等待任务结束并退出旧版；安装程序尚未签名，模型需用户自行确认启用。
 
 - 已实现：回环服务、一次性会话、Host/Origin/CSRF 检查、能力查询、单图/素材接收、素材路径导入、受控缩略图及 SQLite 持久幂等记录。
 - 已实现 scan/plan API：有界后台准备、持久扫描清单、目录逐项继承、素材排除、内容指纹/画布/输出冲突预检、生效规则和问题分页查询；不创建输出目录或成品。
@@ -127,7 +138,7 @@ Local-first product image processing — AI background removal, batch compositin
 - 已实现任务接口与三页工作台：HTTP 计划确认提交、持久优先队列、job/run/attempt、目录/状态分页、今日统计、受控成品预览与下载。显式启用实验模型后由独立进程真实推理；未启用时只允许查看历史。
 - 已实现当前图片结束后取消、排队取消、全部/选中失败重试、未完成项恢复与独立轮次记录；保留精确范围和版本确认，不自动扩大范围。重启后先核对持久回执，只有身份/内容/配置/实际提交时间一致才补记成功。
 - 状态查询按“文件身份 + 30 秒 TTL”复核权重摘要，避免大权重让每秒轮询反复全量哈希；每张图推理前仍完整校验字节，身份变化立即重算。
-- 两个已核验实验权重（u2net、u2netp）本机安装后即可被自动发现，首次确认实验限制后记住选择；程序包与仓库都不含权重。源码启动可用 `start_local.bat --install-model u2netp` 显式安装（先问 `y/N`）。
+- 三个已核验实验权重（u2net、birefnet-lite、u2netp）本机安装后即可被自动发现，首次确认实验/许可限制后记住选择；程序包与仓库都不含权重。源码启动可用 `start_local.bat --install-model u2netp` 显式安装（先问 `y/N`）。
 - 删除成品后同名可以重跑：历史任务的成品预留只有在「已登记回执 + 任务已终态 + 卷可见且名字确实不在原位」时才随下次提交释放，预检以警告 `OUTPUT_RESERVATION_STALE` 提前呈现、活占用仍阻断；运行中任务、缺回执和掉线卷保持占用。成品名只替换最后一层 `.png`（`主图.PNG` → `主图.png`），历史 `.png.png` 任务保留原名仍可重试。
 - 产品模式支持手动确认跳过。独立目录按原冲突规则处理。物理断电、OS 级断网、普通用户安装和多平台验收未完成。
 - 本版本自有代码和文档采用 GPL-3.0-only。较早发布的副本按随附许可使用。
@@ -335,18 +346,19 @@ python tools/build_installer.py --bundle bundles/desktop
 
 ### 实验性单图处理
 
-仅显式支持已固定摘要的 U2Net 系列权重，不设默认生产模型。先阅读下方模型来源与许可限制，确认仅用于本地实验后安装：
+仅显式支持已固定摘要的 U2Net 系列与 BiRefNet-lite 权重，不设默认生产模型。先阅读下方模型来源与许可限制，确认仅用于本地实验后安装：
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install --only-binary=:all: -r requirements-inference.lock
 .\.venv\Scripts\python.exe -m backdropcraft.models install --model u2net --model-dir .\models --acknowledge-experimental
 .\.venv\Scripts\python.exe -m backdropcraft.models install --model u2netp --model-dir .\models --acknowledge-experimental
+.\.venv\Scripts\python.exe -m backdropcraft.models install --model birefnet-lite --model-dir .\models --acknowledge-experimental
 .\.venv\Scripts\python.exe -m backdropcraft.models check --model u2net --model-dir .\models
 .\.venv\Scripts\python.exe -m backdropcraft.processing run --input "C:\图片\商品.png" --output-root .\outputs --model u2net --model-dir .\models --data-dir .\runtime --ratio "4:3" --background "#FFFFFF"
 ```
 
 - 可将 `--background` 换成 `--background-image "C:\素材\背景.png"`，另支持 `--logo`、`--watermark`；无透明像素的 Logo/水印必须显式加 `--acknowledge-opaque-overlays`。当前布局仍是内部候选参数。
-- 输入/素材先安全解码与校正，再执行真实 CPU 推理；模型每次使用前检查 SHA-256，ONNX Runtime 仅加载核验后的内存字节，不自动下载、不回退到其他模型。单个会话可复用，CPU 内外线程数均固定为 1。
+- 输入/素材先安全解码与校正，再执行真实 CPU 推理；模型每次使用前检查 SHA-256，ONNX Runtime 仅加载核验后的内存字节，不自动下载、不回退到其他模型。单个会话可复用；u2net/u2netp 内外线程数均为 1，BiRefNet-lite 使用 4 个 intra-op 线程、1 个 inter-op 线程。
 - 成品命名为 `原文件名.png`，例如 `商品.jpg.png`；文件名本身已以 `.png` 结尾时只替换那一层后缀，例如 `主图.PNG` 得到 `主图.png`，不再叠加成 `主图.png.png`。历史任务保留当时写盘的文件名，重试不改名。同名文件或目录存在即拒绝，不覆盖原图或成品。比例支持 `original`、`1:1`、`4:3`，主体保持原尺寸，扩展画布而非裁剪主体。
 - 同目录独占临时文件 → 写 PNG/fsync/校验 → SQLite 登记提交意图 → 无覆盖硬链接发布 → 校验成品并登记回执 → 清理自身临时文件。文件系统不支持硬链接时明确失败，不降级为可覆盖写入。
 - 输出 JSON 包含操作编号、模型/参数快照、输入摘要、运行时与成品回执；错误时退出码为 1。用 `python -m backdropcraft.processing show --operation-id 操作编号 --data-dir .\runtime` 查询记录，进程重启后仍可读取。
@@ -390,7 +402,7 @@ Windows 桌面程序目录共 1,399 个文件，136,712,352 字节。安装向�
 ## 实施顺序
 
 1. 确认目标设备、样本图片、输出样式及可接受耗时。
-2. 核验候选权重许可，在真实设备上对比 U2Netp 与 BiRefNet lite 等候选的效果、耗时和峰值内存。
+2. 核验候选权重许可，在真实设备上对比 U2Netp 与 BiRefNet lite 等候选的效果、耗时和峰值内存（1.3.0 已接入 BiRefNet-lite，仍待真实样本人工验收）。
 3. 打通单图抠图、素材合成、比例调整与安全保存。
 4. 实现目录扫描、规则继承、持久队列、任务记录与错误隔离。
 5. 实现仪表盘、工作台、任务进度页并进行浏览器验收。
@@ -409,7 +421,7 @@ v1.0.0 至 v1.1.0 已发布副本仍适用随附的 PolyForm Noncommercial 1.0.0
 第三方代码、模型权重和用户素材各自适用原有许可。发布前还需核对随包依赖、源代码提供方式与第三方声明。
 
 - rembg 的 MIT 许可不替代模型权重许可。
-- U2Net/U2Netp 仅作为显式选择的模型（权重许可证证据记录为 U-2-Net Apache-2.0）；BiRefNet / lite 尚未接入。没有默认生产模型，也未完成真实商品图质量评估。
+- U2Net/U2Netp 仅作为显式选择的模型（权重许可证证据记录为 U-2-Net Apache-2.0）；BiRefNet-lite 记录为 MIT 许可（作者在仓库说明发布权重可商用，见 `license_evidence`）。没有默认生产模型，也未完成真实商品图质量评估。
 - 不默认引入需要额外商业授权的 BRIA 权重，也不在缺失模型时自动回退到它。
 - 源码仓库和常规构建不含模型权重。可单独制作含模型的本地测试安装包。推理依赖安装与权重下载不改变第三方许可，也不改变下表的转换链与训练数据边界。
 
@@ -426,6 +438,19 @@ v1.0.0 至 v1.1.0 已发布副本仍适用随附的 PolyForm Noncommercial 1.0.0
 | 适配器 | 本地实现，与 rembg `2.0.89` 的输入归一化对照验证（`input.1` 为 `[1,3,320,320]`、首输出 `[1,1,320,320]`，本项目额外检查 NaN/Inf、常量预测并保留原 Alpha） | 同左，两个权重的输入/输出形状与归一化参数一致，共用一个适配器 |
 | 许可证据 | [U-2-Net 作者确认代码与已发布模型采用同一许可](https://github.com/xuebinqin/U-2-Net/issues/208#issuecomment-847883906)，[固定版本 Apache-2.0 原文](https://github.com/xuebinqin/U-2-Net/blob/ac7e1c817ecab7c7dff5ce6b1abba61cd213ff29/LICENSE) | 同左（同一作者、同一仓库发布的权重） |
 | 未解决边界 | 原始 checkpoint → 转换工具/版本 → 当前 ONNX 的完整可复现链仍不充分；训练数据权利也不能由代码许可推导 | 同左 |
+
+
+BiRefNet-lite（1.3.0 新增，实验权重固定信息）：
+
+| 项目 | birefnet-lite（增强，质量优先） |
+| --- | --- |
+| 本地模型 ID | `birefnet-lite-rembg-v0.0.0` |
+| 文件来源 | [rembg 发布资产](https://github.com/danielgatis/rembg/releases/download/v0.0.0/BiRefNet-general-bb_swin_v1_tiny-epoch_232.onnx)，资产编号 `188373238` |
+| 文件大小 | 224,005,088 字节 |
+| 上游记录 MD5 | `4fab47adc4ff364be1713e97b7e66334`（rembg `2.0.89` 内置 pooch 校验值） |
+| 固定 SHA-256 | `5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333` |
+| 输入/输出 | `[1,3,1024,1024]` → `[1,1,1024,1024]`（先 sigmoid 再归一化） |
+| 许可证据 | 上游 [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) 为 MIT，作者说明发布权重可商用；来源为 rembg 发布的 ONNX 转换文件 |
 
 这些证据支持实验选型，不等于已证明转换资产全部权利；商用前建议独立核验转换链与训练数据权利。安装命令需要明确确认模型的质量与来源限制；正式对外分发含权重的安装包前应复核相应授权。
 

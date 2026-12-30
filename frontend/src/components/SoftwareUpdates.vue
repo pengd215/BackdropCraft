@@ -27,7 +27,7 @@ const lastCheck = computed(() => state.value?.checked_at
 const status = computed(() => {
   const data = state.value
   if (checking.value) return t('正在检查更新…', 'Checking for updates…')
-  if (failed.value || data?.offline) return t('检查失败，请稍后重试。本地处理不受影响。', 'Check failed. Try again later. Local processing is unaffected.')
+  if (failed.value || data?.offline) return t('检查失败。若无法访问 GitHub，请先开启系统代理后重试；本地处理不受影响。', 'Check failed. If GitHub is unreachable, enable your system proxy and try again. Local processing is unaffected.')
   if (!data?.source) return t('尚未检查', 'Not checked yet')
   if (data.source === 'feed') return t('仅获取到最近的发布记录，无法确认版本类型和附件。', 'Recent releases only. Channels and downloads could not be verified.')
   if (available.value) return t('有新的稳定版', 'Stable update available')
@@ -117,7 +117,7 @@ function save(patch: Partial<UpdatePreferences>) {
       <div :key="selected" class="notes" tabindex="0">{{ releaseNotes(choice.notes, language) || t('此版本暂无说明。', 'No notes for this version.') }}</div>
       <template v-if="!state.offline && !failed">
         <template v-if="choice.installer">
-          <p class="muted">{{ t('浏览器将下载安装包。等任务结束，退出应用后再双击安装。', 'Your browser will download the installer. Finish any jobs and close the app before running it.') }}</p>
+          <p class="muted">{{ t('浏览器将下载安装包。请等任务结束，先退出 BackdropCraft（托盘图标右键 → 退出），再双击安装包；程序仍在运行会导致安装被暂停。', 'Your browser will download the installer. Finish any jobs, exit BackdropCraft first (tray icon → Quit), then run the installer; setup pauses while the app is still running.') }}</p>
           <div class="links">
             <a class="button primary" :href="download" target="_blank" rel="noopener noreferrer">{{ t('下载安装包', 'Download installer') }} · {{ (choice.installer.size / 1048576).toFixed(1) }} MB</a>
             <a :href="download + '.sha256'" target="_blank" rel="noopener noreferrer">SHA256</a>
@@ -132,6 +132,7 @@ function save(patch: Partial<UpdatePreferences>) {
         </button>
       </div>
     </div>
+    <p class="muted update-hint">{{ t('检查更新需要访问 GitHub；无法打开时请先开启系统代理后重试。', 'Update checks need GitHub. If it cannot be reached, enable your system proxy and try again.') }}</p>
     <div v-if="state" class="auto">
       <label><input type="checkbox" :checked="state.preferences.automatic" :disabled="locked" @click.prevent="save({ automatic: !state.preferences.automatic })" />
         {{ t('启动时自动检查更新（每天最多一次）', 'Check on startup (once a day at most)') }}</label>

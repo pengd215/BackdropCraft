@@ -138,6 +138,8 @@ def prepare_model_payload(source: Path, cache: Path) -> list[str]:
 
     info = []
     for spec in MODEL_SPECS.values():
+        if not spec.get("installer_payload", True):
+            continue
         path = source / spec["filename"]
         if (
             not path.is_file()

@@ -15,8 +15,10 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
+from . import cloud, engines
 from .capabilities import capabilities
 from .config import Settings
+from .credentials import CloudCredentials
 from .desktop import desktop_directory
 from .errors import AppError
 from .media import registered_media
@@ -178,10 +180,24 @@ class Preferences(StrictModel):
 
 
 class ModelChoice(StrictModel):
-    selection: Literal["u2net", "u2netp"] | None
+    selection: Literal["u2net", "birefnet-lite", "u2netp"] | None
     directory: Annotated[str, Field(min_length=1, max_length=4096)] | None = None
     acknowledge_experimental: bool = False
     download: bool = False
+
+
+class CloudKeyChoice(StrictModel):
+    provider: Literal["tencent", "volcengine", "fal", "photoroom"]
+    api_key: Annotated[str, Field(max_length=512)] | None = None
+    fields: dict[str, Annotated[str, Field(max_length=512)]] | None = None
+
+
+class CloudClearChoice(StrictModel):
+    provider: Literal["tencent", "volcengine", "fal", "photoroom"]
+
+
+class ActiveModelChoice(StrictModel):
+    engine: Literal["local", "tencent", "volcengine", "fal", "photoroom"]
 
 
 class MaterialPreset(StrictModel):
@@ -256,6 +272,7 @@ def create_app(settings: Settings) -> FastAPI:
             lease = await run_in_threadpool(InstanceLock, settings.data_dir)
             stack.push_async_callback(run_in_threadpool, lease.close)
             app.state.store = await run_in_threadpool(Store, settings)
+            app.state.credentials = CloudCredentials(app.state.store)
             app.state.updates = Updates(app.state.store)
             app.state.preview = await run_in_threadpool(PreviewService, app.state.store)
             stack.push_async_callback(run_in_threadpool, app.state.preview.release)
@@ -363,8 +380,77 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.models.cancel(operation)
         return {"operation": operation}
 
+    @app.post(f"{API}/models/active")
+    def set_active_model(payload: ActiveModelChoice):
+        if payload.engine != "local" and not app.state.credentials.is_configured(payload.engine):
+            raise AppError(
+                "API_KEY_MISSING", "请先填写并测试连接该外部 API 的密钥，再启用外部模型。", 422
+            )
+        if payload.engine == "local":
+            runtime = app.state.runtime.snapshot()
+            local = next(
+                (
+                    item
+                    for item in runtime.get("engines", [])
+                    if isinstance(item, dict) and item.get("id") == "local"
+                ),
+                None,
+            )
+            if local is None or not local.get("ready"):
+                raise AppError("MODEL_NOT_READY", "请先启用本机模型，再切换回本机。", 409)
+        engines.save_active_engine(app.state.store, payload.engine)
+        app.state.preview.release()
+        app.state.runtime.ensure_worker()
+        return {"engine": payload.engine, "active_engine": payload.engine}
+
     def operation_scope(request: Request) -> str:
         return f"{request.method}:{request.url.path}:{request.state.idempotency_key}"
+
+    @app.get(f"{API}/cloud-credentials")
+    def cloud_credentials():
+        data = app.state.credentials.snapshot()
+        data["providers"] = [
+            {**cloud.cloud_provider_status(item["id"]), **item} for item in data["providers"]
+        ]
+        data["active_engine"] = engines.active_engine(app.state.store)
+        return data
+
+    @app.post(f"{API}/cloud-credentials/test")
+    def test_cloud_credentials(payload: CloudKeyChoice, request: Request):
+        value = payload.fields if payload.fields is not None else payload.api_key
+        status, data, replayed = app.state.credentials.test_and_save(
+            payload.provider,
+            value,
+            operation_scope(request),
+            cloud.test_connection,
+        )
+        if not replayed:
+            app.state.preview.release()
+            app.state.runtime.ensure_worker()
+        return JSONResponse(
+            data,
+            status_code=status,
+            headers={"Idempotency-Replayed": "true"} if replayed else {},
+        )
+
+    @app.post(f"{API}/cloud-credentials/clear")
+    def clear_cloud_credentials(payload: CloudClearChoice, request: Request):
+        queue = app.state.jobs.queue()
+        if queue.get("active_job_id") or queue.get("queued_count"):
+            raise AppError("QUEUE_BUSY", "请等任务完成后再清除密钥。", 409)
+        status, data, replayed = app.state.credentials.clear_scoped(
+            payload.provider, operation_scope(request)
+        )
+        if not replayed:
+            if engines.active_engine(app.state.store) == payload.provider:
+                engines.save_active_engine(app.state.store, "local")
+            app.state.preview.release()
+            app.state.runtime.ensure_worker()
+        return JSONResponse(
+            data,
+            status_code=status,
+            headers={"Idempotency-Replayed": "true"} if replayed else {},
+        )
 
     @app.get(f"{API}/updates")
     def updates():

@@ -3,6 +3,7 @@ import type { ModelName, ModelSetup } from './types.ts'
 
 export const options = [
   { id: 'u2net', title: '高清模式', size: '168 MB', detail: '注重边缘细节，适合商品主图。' },
+  { id: 'birefnet-lite', title: '增强模式', size: '214 MB', detail: '1024 输入，镂空与细边更强；CPU 处理较慢。' },
   { id: 'u2netp', title: '快速模式', size: '4.4 MB', detail: '优先考虑速度，适合批量预览。' },
 ] as const
 

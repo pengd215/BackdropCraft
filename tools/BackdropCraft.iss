@@ -73,8 +73,10 @@ en.ConfirmUninstall=Uninstall BackdropCraft? Photos, output files, downloaded mo
 [CustomMessages]
 zh.Launch=打开 BackdropCraft
 en.Launch=Open BackdropCraft
-zh.Running=BackdropCraft 仍在运行。请等待任务完成，关闭窗口并选择“是”退出，或从托盘菜单退出，再重试。
-en.Running=BackdropCraft is running. Wait for pending work, exit from the window or tray menu, then retry.
+zh.Running=BackdropCraft 仍在运行。请先完成任务，从托盘菜单选择“退出”（或关闭窗口并选择退出），然后点击“重试”继续安装；点击“取消”将退出安装。
+en.Running=BackdropCraft is still running. Finish pending work, exit from the tray menu (or close the window and choose exit), then click Retry to continue; click Cancel to abort setup.
+zh.RunningUninstall=BackdropCraft 仍在运行。请先完成任务并从托盘菜单退出，然后再卸载。
+en.RunningUninstall=BackdropCraft is still running. Finish pending work and exit from the tray menu before uninstalling.
 zh.Runtime=独立窗口需要 Microsoft Edge WebView2 运行时。是否现在联网从微软下载安装？
 en.Runtime=The desktop window requires Microsoft Edge WebView2 Runtime. Download and install it from Microsoft now?
 zh.RuntimeFailed=未检测到 WebView2。请检查网络后重试，或先从微软官网安装 Evergreen Runtime。%nhttps://developer.microsoft.com/microsoft-edge/webview2/
@@ -145,8 +147,18 @@ var
   ExitCode: Integer;
   Release: Cardinal;
 begin
-  Result := CustomMessage('Running');
-  if Running then exit;
+  if Running then begin
+    if WizardSilent then begin
+      Result := CustomMessage('Running');
+      exit;
+    end;
+    while Running do
+      if SuppressibleMsgBox(CustomMessage('Running'), mbConfirmation, MB_RETRYCANCEL, IDRETRY) = IDCANCEL then begin
+        Result := CustomMessage('Running');
+        exit;
+      end;
+    Result := '';
+  end;
   Result := CustomMessage('Framework');
   if not RegQueryDWordValue(HKLM32, 'SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full',
     'Release', Release) or (Release < 394802) then exit;
@@ -167,7 +179,7 @@ end;
 function InitializeUninstall(): Boolean;
 begin
   Result := not Running;
-  if not Result then SuppressibleMsgBox(CustomMessage('Running'), mbError, MB_OK, IDOK);
+  if not Result then SuppressibleMsgBox(CustomMessage('RunningUninstall'), mbError, MB_OK, IDOK);
 end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);

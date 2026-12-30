@@ -222,6 +222,10 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 | GET | `/plans/{plan_id}/directories` | 200 | 目录实际生效规则 |
 | GET | `/plans/{plan_id}/issues` | 200 | 分页预检问题与素材排除说明 |
 | GET | `/plans/{plan_id}/brightness-preview?brightness=` | 200 | 按首张可处理图片生成亮度预览 PNG（只读） |
+| POST | `/models/active` | 200 | 切换当前模型（本机或已配置的外部 API） |
+| GET | `/cloud-credentials` | 200 | 外部模型配置状态与当前模型（只返回是否配置与尾号，不返回 Key） |
+| POST | `/cloud-credentials/test` | 200 | 测试外部 API Key，成功后用 Windows DPAPI 加密保存 |
+| POST | `/cloud-credentials/clear` | 200 | 清除指定厂商的 API Key（随时可清除；任务处理中拒绝；若为当前模型则切回本机） |
 | POST | `/jobs` | 201 | 消费计划并持久化入队 |
 | GET | `/jobs` | 200 | 任务列表 |
 | GET | `/jobs/{job_id}` | 200 | 任务详情和当前进度 |
@@ -473,7 +477,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 - 目录覆盖中省略某项等价 inherit，显式 null 非法。默认配置中的 null 与覆盖项的 inherit 不混用。
 - 覆盖只能针对 completed scan 内存在的子目录；根目录 `.` 不可单独覆盖，直接修改 globals。重复目录或大小写归一后重名返回 422。
 - 每项独立应用“最近祖先覆盖 → 全局默认”；当前目录设置同时作用于后代。禁止按目录名称模糊匹配。
-- 每个任务只有一个 ratio 与 brightness（50–200，默认 100）。Logo/水印的位置、尺寸、透明度由 capabilities 的 layout_profile 固定，本版不开放编辑；水印会自动按覆盖区域明暗切换对比色。
+- 每个任务只有一个 ratio、brightness（50–200，默认 100）与 engine（`local|fal|photoroom`，默认 `local`）。Logo/水印的位置、尺寸、透明度由 capabilities 的 layout_profile 固定，本版不开放编辑；水印会自动按覆盖区域明暗切换对比色。
 
 ### 7.2 POST /plans
 
@@ -506,6 +510,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   ],
   "ratio": "4:3",
   "brightness": 100,
+  "engine": "local",
   "output_format": "png",
   "skip_policy": "never",
   "expected_capabilities_revision": 1
@@ -527,13 +532,14 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
   "overrides": [],
   "ratio": "original",
   "brightness": 100,
+  "engine": "local",
   "output_format": "png",
   "skip_policy": "never",
   "expected_capabilities_revision": 1
 }
 ```
 
-所有顶层字段均必填，overrides 可为空数组。source 使用 kind 判别，禁止同时提交 scan_id 与 upload_id。uniform 必须无 overrides，single 只能 uniform。ratio/output_format 必须属于 capabilities。skip_policy 为 `never|verified_match`，后者仅在功能启用时可用。
+所有顶层字段均必填（`engine` 可省略，默认 `local`），overrides 可为空数组。source 使用 kind 判别，禁止同时提交 scan_id 与 upload_id。uniform 必须无 overrides，single 只能 uniform。ratio/output_format 必须属于 capabilities。skip_policy 为 `never|verified_match`，后者仅在功能启用时可用。`engine` 取 `local|tencent|volcengine|fal|photoroom`；选择外部引擎时，预检要求对应 API Key 已配置（否则问题码 `API_KEY_MISSING`），并在快照写入 `engine`、`model_id`、`model_digest`；提交、重试与 Worker 校验快照与当前引擎；清除 Key 后返回 `MODEL_VERSION_UNAVAILABLE`。
 
 202 返回 `Plan` 初始资源，Location 指向查询地址。其字段定义如下：
 
@@ -647,6 +653,15 @@ invalid 表示存在业务阻断项，failed 表示计划准备发生系统性�
 ### 7.7 GET /plans/{plan_id}/brightness-preview
 
 按计划中第一张可处理图片（跳过 preflight 失败与已验证/受保护的成品）生成亮度预览，仅返回 `image/png`，不创建成品、不占用输出预留、不写数据库。`brightness` 为 50–200 的整数百分比；同一计划复用抠图与素材缓存，滑杆变化只重新合成。计划必须处于 `ready`；未启用模型返回 503 `MODEL_NOT_READY`，原图/素材已变动返回 409 `PREVIEW_UNAVAILABLE`。提交任务成功后服务端释放预览缓存与临时模型会话。
+
+### 7.8 外部抠图 API 凭据（BYOK）
+
+- `GET /cloud-credentials` 返回 `providers`：`id`（`tencent|volcengine|fal|photoroom`）、`label`、`vendor`、`estimate`、`terms_url`、`privacy_url`、`configured`、`last4`、`saved_at`、`tested_at`，以及 `active_engine`（`local|tencent|volcengine|fal|photoroom`）。响应永不含明文 Key。
+- `POST /models/active` 请求 `{"engine":"local|tencent|volcengine|fal|photoroom"}`：外部模型必须先已保存 Key（否则 422 `API_KEY_MISSING`）；切回 `local` 要求本机模型当前可用（否则 409 `MODEL_NOT_READY`）；成功后刷新 capabilities 的 `runtime.active_engine` 并释放预览缓存。
+- `POST /cloud-credentials/test` 请求 `{"provider":"tencent|volcengine|fal|photoroom","fields":{...}}`（旧单 Key 仍兼容 `api_key`）；`fields` 为 `null` 时测试已保存凭据。腾讯云字段：`secret_id`、`secret_key`、`bucket`、`region`；其他厂商字段：`api_key`。服务端向厂商发送 256×256 测试图（可能产生少量厂商费用），成功后用 Windows DPAPI 加密保存并返回 `ok`、`provider`、`latency_ms`、`credentials`。错误码：`API_KEY_INVALID`、`API_KEY_QUOTA`、`PROVIDER_RATE_LIMITED`、`PROVIDER_REQUEST_REJECTED`、`PROVIDER_RESPONSE_INVALID`、`PROVIDER_UNAVAILABLE`；错误消息不包含 Key。
+- `POST /cloud-credentials/clear` 请求 `{"provider":"tencent|volcengine|fal|photoroom"}`；未配置也可调用（幂等清除）；有活动或排队任务时返回 409 `QUEUE_BUSY`；成功后若 `active_engine` 是 `provider` 则切回 `local`，释放预览缓存并返回 `cleared` 与最新 `credentials`。
+- 相关写接口均受本机会话、CSRF 与幂等键保护。`runtime.engines` 报告本机与外部引擎的 `ready`、`model_id`、`model_digest` 与阻塞原因；`runtime.active_engine` 为当前模型设置（未配置的外部模型会解析回 `local`）。
+- 亮度预览按计划 `engine` 调用本机模型或外部 API；外部 API 仅返回透明结果，服务端只取 alpha 并缩放到原图尺寸，再走本地合成与亮度逻辑。
 
 ## 8. 创建任务、状态与进度
 

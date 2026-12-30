@@ -13,6 +13,7 @@ import threading
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 
+from .cloud import CLOUD_PROVIDERS, CloudCutoutSession, cloud_spec
 from .errors import AppError
 from .images import compose, decode_image
 from .inference import CutoutSession
@@ -49,6 +50,19 @@ class PreviewService:
             self._session = CutoutSession(settings.model_dir, settings.model_selection)
         return self._session
 
+    def _engine_for(self, request: dict):
+        engine = request.get("engine", "local")
+        if engine == "local":
+            return self._session_for()
+        if engine not in CLOUD_PROVIDERS:
+            raise AppError("PREVIEW_UNAVAILABLE", "计划使用的抠图引擎不可用。", 409)
+        session = CloudCutoutSession(self.store, engine)
+        try:
+            session.prepare()
+        except AppError as error:
+            raise AppError("PREVIEW_UNAVAILABLE", error.message, 409) from error
+        return session
+
     def _close_cache(self) -> None:
         if self._cache is not None:
             for image in self._cache["images"].values():
@@ -76,6 +90,21 @@ class PreviewService:
             context = json.loads(row["payload"])
             result = json.loads(row["result"])
             request = context["request"]
+            engine = request.get("engine", "local")
+            snapshot = result.get("snapshot") or {}
+            if snapshot.get("engine", "local") != engine:
+                raise AppError("PREVIEW_UNAVAILABLE", "计划的抠图引擎已变化，请重新检查配置。", 409)
+            if engine != "local":
+                if engine not in CLOUD_PROVIDERS:
+                    raise AppError("PREVIEW_UNAVAILABLE", "计划使用的抠图引擎不可用。", 409)
+                spec = cloud_spec(engine)
+                if (
+                    snapshot.get("model_id") != spec["model_id"]
+                    or snapshot.get("model_digest") != spec["digest"]
+                ):
+                    raise AppError(
+                        "PREVIEW_UNAVAILABLE", "计划的抠图引擎版本已变化，请重新检查配置。", 409
+                    )
             item = first_preview_item(result)
             if item is None:
                 raise AppError("PREVIEW_UNAVAILABLE", "没有可预览的产品图。", 409)
@@ -100,7 +129,7 @@ class PreviewService:
             raise AppError("PREVIEW_UNAVAILABLE", "原图已改变，请重新扫描后再预览。", 409)
         decoded = decode_image(content, settings.upload_bytes, settings.input_pixels)
         try:
-            cutout = self._session_for().cutout(decoded.image)
+            cutout = self._engine_for(request).cutout(decoded.image)
         finally:
             decoded.image.close()
 

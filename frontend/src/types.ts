@@ -8,7 +8,7 @@ export interface ApiErrorBody {
 }
 export interface Page<T> { items: T[]; next_cursor: string | null; total: number; revision: number }
 export interface Session { csrf_token: string; expires_at: string }
-export type ModelName = 'u2net' | 'u2netp'
+export type ModelName = 'u2net' | 'birefnet-lite' | 'u2netp'
 export interface ModelSetup {
   directory?: string
   purpose?: 'models' | 'input' | 'output'
@@ -21,6 +21,36 @@ export interface ModelSetup {
   total?: number
   message?: string
 }
+export type EngineId = 'local' | 'tencent' | 'volcengine' | 'fal' | 'photoroom'
+export interface EngineStatus {
+  id: EngineId
+  label: string
+  ready: boolean
+  model_id: string | null
+  model_digest: string | null
+  reason?: string | null
+}
+export interface CredentialField {
+  name: string
+  label: string
+  secret: boolean
+  placeholder?: string
+}
+export interface CloudCredentialProvider {
+  id: Exclude<EngineId, 'local'>
+  label: string
+  vendor: string
+  estimate: string
+  terms_url: string
+  privacy_url: string
+  configured: boolean
+  last4?: string | null
+  summary?: string | null
+  fields?: CredentialField[]
+  saved_at?: number | null
+  tested_at?: number | null
+}
+export interface CloudCredentials { providers: CloudCredentialProvider[]; active_engine?: EngineId }
 export interface Capabilities {
   model_setup?: ModelSetup
   folder_picker?: boolean
@@ -61,6 +91,7 @@ export interface Capabilities {
   runtime: {
     model_ready: boolean; worker_ready: boolean; model_id: string | null; model_digest: string | null
     pipeline_version: string; blocking_reasons: string[]; experimental_only?: boolean; model_metadata?: Record<string, unknown> | null
+    engines?: EngineStatus[]; active_engine?: EngineId
   }
   model_metadata?: Record<string, unknown> | null
 }
@@ -94,7 +125,7 @@ export interface ResolvedDirectory {
 }
 export interface Issue { issue_id: string; severity: 'blocking' | 'warning' | 'info'; scope: string; code: string; message: string; relative_path: string | null; field: string | null }
 export interface Snapshot {
-  ratio?: string; brightness?: number; output_format?: string; composition_policy?: string; layout_profile_id?: string
+  ratio?: string; brightness?: number; engine?: string; output_format?: string; composition_policy?: string; layout_profile_id?: string
   model_id?: string | null; model_digest?: string | null; pipeline_version?: string; model_metadata?: Record<string, unknown> | null
 }
 export interface Plan {

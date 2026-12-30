@@ -8,6 +8,8 @@ test('model defaults preserve the active choice and prefer local files', () => {
   assert.equal(preferredModel(both, 'u2netp'), 'u2netp')
   assert.equal(preferredModel({ destination: 'D', installed: { u2netp: 'b' } }), 'u2netp')
   assert.equal(preferredModel({ destination: 'D', installed: {} }), 'u2net')
+  assert.equal(preferredModel({ destination: 'D', installed: { 'birefnet-lite': 'c' } }), 'birefnet-lite')
+  assert.equal(preferredModel({ destination: 'D', installed: { u2net: 'a', 'birefnet-lite': 'c' } }), 'u2net')
 })
 
 test('only actual transfers report byte counts', () => {

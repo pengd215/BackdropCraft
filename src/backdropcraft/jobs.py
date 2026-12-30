@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from . import products
 from .capabilities import capabilities
 from .desktop import desktop_name
+from .engines import require_model_runtime
 from .errors import AppError
 from .materials import validate_relative_path
 from .outputs import _check_directories, _prepare_directories
@@ -561,14 +562,8 @@ class JobService:
             runtime = self.runtime()
             if not runtime.get("worker_ready"):
                 raise AppError("WORKER_UNAVAILABLE", "图片处理执行器不可用。", 503)
-            if not runtime.get("model_ready") or runtime.get("blocking_reasons"):
-                raise AppError("MODEL_NOT_READY", "模型或处理依赖尚未就绪。", 503)
             snapshot = plan["snapshot"]
-            if any(
-                not runtime.get(key) or runtime[key] != snapshot[key]
-                for key in ("model_id", "model_digest")
-            ):
-                raise AppError("MODEL_VERSION_UNAVAILABLE", "计划指定的模型版本已不可用。", 409)
+            require_model_runtime(runtime, snapshot)
             context = json.loads(row["payload"])
             request = context["request"]
             if (
@@ -886,13 +881,7 @@ class JobService:
         runtime = self.runtime()
         if not runtime.get("worker_ready"):
             raise AppError("WORKER_UNAVAILABLE", "图片处理执行器不可用。", 503)
-        if not runtime.get("model_ready") or runtime.get("blocking_reasons"):
-            raise AppError("MODEL_NOT_READY", "模型或处理依赖尚未就绪。", 503)
-        if any(
-            not runtime.get(key) or runtime[key] != snapshot[key]
-            for key in ("model_id", "model_digest")
-        ):
-            raise AppError("MODEL_VERSION_UNAVAILABLE", "任务指定的模型版本已不可用。", 409)
+        require_model_runtime(runtime, snapshot)
         current = capabilities(self.store.settings)
         if (
             runtime.get("pipeline_version") != snapshot["pipeline_version"]
