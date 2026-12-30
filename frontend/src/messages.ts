@@ -479,6 +479,7 @@ export const messages: Record<string, string> = {
   "外部模型": "External models",
   "已配置": "Configured",
   "默认在本机处理；外部模型由你提供 API Key，启用后图片会离开本机。": "Local processing by default; external models use your API key and send images off this computer.",
+  "默认在本机处理；外部模型由你提供凭据，启用后图片会离开本机。": "Local processing by default; external models use credentials you supply and send images off this computer.",
   "外部 API 模型": "External API models",
   "外部 API · 按量计费": "External API · pay per use",
   "需要密钥": "API key needed",

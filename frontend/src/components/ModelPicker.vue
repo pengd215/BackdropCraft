@@ -52,6 +52,7 @@ const installed = computed(() => catalog.value?.installed[localChoice.value])
 const localCurrent = computed(() => isLocal.value && activeEngine.value === 'local' && localChoice.value === activeLocalId.value && runtimeReady.value)
 const cloud = ref<CloudCredentials>()
 const cloudForm = reactive<Record<string, string>>({})
+const formVersion = ref(0)
 const cloudMessage = ref('')
 const cloudError = ref('')
 const cloudLoading = ref(false)
@@ -77,6 +78,7 @@ function fieldValues(): Record<string, string> | null {
 }
 function resetCloudForm() {
   for (const key of Object.keys(cloudForm)) delete cloudForm[key]
+  formVersion.value++
 }
 let scanId = 0
 let submittedAt = 0
@@ -278,7 +280,7 @@ async function enableExternal() {
     <dialog ref="dialog" aria-labelledby="model-title" @cancel.prevent="close">
       <div class="model-body">
         <div class="model-head">
-          <div><h2 id="model-title" autofocus tabindex="-1">{{ tr(title) }}</h2><p>{{ tr('默认在本机处理；外部模型由你提供 API Key，启用后图片会离开本机。') }}</p></div>
+          <div><h2 id="model-title" autofocus tabindex="-1">{{ tr(title) }}</h2><p>{{ tr('默认在本机处理；外部模型由你提供凭据，启用后图片会离开本机。') }}</p></div>
           <button class="quiet dismiss" :aria-label="tr('关闭模型设置')" @click="close" :disabled="command.busy.value">×</button>
         </div>
         <div class="model-tabs" role="tablist" :aria-label="tr('模型类型')">
@@ -349,14 +351,14 @@ async function enableExternal() {
             </button>
           </div>
           <section class="cloud-panel" aria-live="polite">
-            <p class="privacy">{{ t('启用后图片会离开本机，发送给你选择的 fal.ai 或 Photoroom；由用户自行承担厂商条款、费用与额度。API Key 使用 Windows DPAPI 加密保存在本机，不会上传到 BackdropCraft；仅使用外部模型时上传原图。', 'When enabled, images leave this computer and are sent to fal.ai or Photoroom that you choose; provider terms, fees and quotas are your responsibility. The API key is stored locally encrypted with Windows DPAPI and is never sent to BackdropCraft. Only external-model plans upload the original image.') }}</p>
+            <p class="privacy">{{ t('启用后图片会离开本机，发送给你选择的外部厂商（腾讯云、火山引擎、fal.ai 或 Photoroom）；由用户自行承担厂商条款、费用与额度。凭据使用 Windows DPAPI 加密保存在本机，不会上传到 BackdropCraft；仅使用外部模型时上传原图。', 'When enabled, images leave this computer and are sent to the external provider you choose (Tencent Cloud, Volcengine, fal.ai or Photoroom); provider terms, fees and quotas are your responsibility. Credentials are stored locally encrypted with Windows DPAPI and are never sent to BackdropCraft. Only external-model plans upload the original image.') }}</p>
             <p class="cloud-state" role="status">
               <template v-if="providerInfo">{{ configured ? t('已保存', 'Saved') + ' · ' + (providerInfo.summary || ('****' + (providerInfo.last4 || ''))) : t('尚未配置', 'Not configured') }}</template>
               <span v-if="providerInfo?.estimate" class="muted"> · {{ providerInfo.estimate }}</span>
             </p>
-            <div v-for="field in providerFields" :key="field.name" class="cloud-field">
+            <div v-for="field in providerFields" :key="field.name + '-' + formVersion" class="cloud-field">
               <label :for="'model-cloud-' + field.name">{{ field.label }}</label>
-              <input :id="'model-cloud-' + field.name" v-model="cloudForm[field.name]" :type="field.secret ? 'password' : 'text'" autocomplete="off" spellcheck="false" :disabled="cloudLoading || !connection.authorized"
+              <input :id="'model-cloud-' + field.name" v-model="cloudForm[field.name]" :class="{ masked: field.secret }" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" :disabled="cloudLoading || !connection.authorized"
                 :placeholder="configured ? t('已保存；填写全部字段可替换', 'Saved; fill all fields to replace') : (field.placeholder || field.label)" />
             </div>
             <div class="cloud-actions">
@@ -423,6 +425,7 @@ h2 { font-size: 22px; margin-bottom: 4px; }
 .cloud-panel label { font-size: 13px; font-weight: 600; margin: 8px 0 6px; }
 .cloud-field { display: grid; margin-bottom: 6px; }
 .cloud-field input { width: 100%; }
+.cloud-field input.masked { -webkit-text-security: disc; text-security: disc; }
 .cloud-state { margin: 0 0 6px; font-size: 13px; }
 .cloud-actions { margin-top: 10px; flex-wrap: wrap; }
 .cloud-actions button { min-width: 104px; }
