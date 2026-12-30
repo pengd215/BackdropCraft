@@ -19,6 +19,7 @@ from PIL import Image
 from .capabilities import capabilities
 from .cloud import CLOUD_PROVIDERS, CloudCutoutSession, cloud_spec
 from .credentials import CloudCredentials
+from .engines import active_engine
 from .errors import AppError
 from .images import LAYOUT_PROFILE, compose, decode_image, thumbnail_png
 from .inference import CutoutSession, _dependencies
@@ -589,6 +590,10 @@ class WorkerRuntime:
                 }
             )
         result["engines"] = engines
+        selected = active_engine(self.store)
+        if selected != "local" and selected not in configured:
+            selected = "local"
+        result["active_engine"] = selected
         return result
 
     def _model_identity(self):

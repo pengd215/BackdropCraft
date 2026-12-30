@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { capabilities, id, query, request, asError, unresolvedWrites, useCommand } from '../api'
 import { allPages, usePager, usePoll } from '../composables'
 import { bytes, dateTime, label } from '../format'
-import type { ApiErrorBody, AssetRef, Background, EngineStatus, Issue, Job, Materials, OverlayRule, Override, Plan, ResolvedDirectory, Role, Rule, Scan, ScanDirectory, ScanItem, Upload } from '../types'
+import type { ApiErrorBody, AssetRef, Background, Issue, Job, Materials, OverlayRule, Override, Plan, ResolvedDirectory, Role, Rule, Scan, ScanDirectory, ScanItem, Upload } from '../types'
 import { previewScope } from '../materialScope'
 import { tr, t, preferences, errorText } from '../i18n'
 import { groupProducts, localImageWarning, pickProducts, relevantOverrides, consistentIssues, validStartNumber, type Product } from '../products'
@@ -24,7 +24,7 @@ defineOptions({ name: 'Workbench' })
 const router = useRouter()
 const route = useRoute()
 function freshSettings() {
-  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original', brightness: 100, tuneBrightness: false, engine: 'local' }
+  return { outputRoot: '', globals: { background: { kind: 'solid', color: '#FFFFFF' }, logo: null, watermark: null } as Materials, ratio: 'original', brightness: 100, tuneBrightness: false }
 }
 const settingsBySource = { single: freshSettings(), folder: freshSettings() }
 const draft = reactive({
@@ -95,27 +95,16 @@ const editingChild = computed(() => perDirectory.value && selectedDirectory.valu
 const scope = computed(() => previewScope(editingChild.value ? selectedDirectory.value : '.', draft.globals, draft.overrides))
 const customCount = computed(() => Object.keys(draft.overrides).length)
 const emptyOverride = (path: string): Override => ({ relative_path: path, background: { mode: 'inherit' }, logo: { mode: 'inherit' }, watermark: { mode: 'inherit' } })
-const engineOptions = computed<EngineStatus[]>(() => {
+const activeEngine = computed(() => capabilities.value?.runtime.active_engine || 'local')
+const activeEngineLabel = computed(() => activeEngine.value === 'fal' ? 'fal.ai · BiRefNet v2' : activeEngine.value === 'photoroom' ? 'Photoroom' : t('本机模型', 'Local model'))
+const engineReady = computed(() => {
   const runtime = capabilities.value?.runtime
-  const entries: EngineStatus[] = runtime?.engines?.length ? runtime.engines : [
-    { id: 'local', label: '本机模型', ready: !!runtime?.model_ready, model_id: runtime?.model_id ?? null, model_digest: runtime?.model_digest ?? null },
-  ]
-  const ready = entries.filter(entry => entry.ready)
-  const local = entries.find(entry => entry.id === 'local')
-  if (local && !ready.some(entry => entry.id === 'local')) ready.unshift(local)
-  return ready
-})
-const engineLabel = (id: string) => id === 'fal' ? 'fal.ai · BiRefNet v2' : id === 'photoroom' ? 'Photoroom' : t('本机模型', 'Local model')
-const engineReady = computed(() => engineOptions.value.some(entry => entry.id === draft.engine && entry.ready))
-watch(engineOptions, options => {
-  if (!options.length) return
-  if (!options.some(entry => entry.id === draft.engine)) {
-    draft.engine = 'local'
-  } else if (draft.engine === 'local' && !options.find(entry => entry.id === 'local')?.ready) {
-    const cloud = options.find(entry => entry.id !== 'local' && entry.ready)
-    if (cloud) draft.engine = cloud.id
+  if (runtime?.engines?.length) {
+    return runtime.engines.some(entry => entry.id === activeEngine.value && entry.ready)
   }
+  return !!runtime?.model_ready && !!runtime?.worker_ready && runtime.blocking_reasons.length === 0
 })
+watch(activeEngine, () => { invalidate() })
 const currentOverride = computed(() => draft.overrides[selectedDirectory.value] || emptyOverride(selectedDirectory.value))
 const inputAccept = computed(() => capabilities.value?.input_formats.map(format => format === 'jpeg' ? '.jpg,.jpeg' : `.${format}`).join(',') || '.png,.jpg,.jpeg,.bmp,.webp')
 
@@ -273,7 +262,7 @@ function changeMode(mode: 'uniform' | 'per_directory') {
 }
 function changeSource(source: 'folder' | 'single') {
   if (locked.value || draft.source === source) return
-  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio, brightness: draft.brightness, tuneBrightness: draft.tuneBrightness, engine: draft.engine }
+  settingsBySource[draft.source] = { globals: draft.globals, outputRoot: draft.outputRoot, ratio: draft.ratio, brightness: draft.brightness, tuneBrightness: draft.tuneBrightness }
   Object.assign(draft, settingsBySource[source])
   showLayout.value = false
   draft.source = source
@@ -312,7 +301,7 @@ async function createPlan(automatic = false) {
     ...(productMode.value ? { product_mode: true, products: selectedProducts.value } : {}),
     material_mode: draft.source === 'single' ? 'uniform' : draft.materialMode,
     globals: draft.globals, overrides: activeOverrides.value,
-    ratio: draft.ratio, brightness: draft.tuneBrightness ? draft.brightness : 100, engine: draft.engine, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
+    ratio: draft.ratio, brightness: draft.tuneBrightness ? draft.brightness : 100, engine: activeEngine.value, output_format: 'png', skip_policy: 'never', expected_capabilities_revision: capabilities.value.capabilities_revision,
   }, result => { plan.value = result })
 }
 const previewOpen = ref(false)
@@ -681,11 +670,10 @@ const roles: Role[] = ['background', 'logo', 'watermark']
           </div>
           <p class="muted">{{ tr('输出 PNG ·') }} {{ draft.ratio === 'original' ? tr('保留原图尺寸') : tr('扩展画布，保留完整前景') }}</p>
           <div class="split engine-row"><strong>{{ tr('抠图引擎') }}</strong>
-            <select v-model="draft.engine" class="engine-select" :disabled="locked" :aria-label="tr('抠图引擎')">
-              <option v-for="engine in engineOptions" :key="engine.id" :value="engine.id">{{ engineLabel(engine.id) }}</option>
-            </select>
+            <span class="engine-current">{{ activeEngineLabel }}</span>
           </div>
-          <p v-if="draft.engine !== 'local'" class="muted engine-note">{{ t('图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度。', 'Images leave this computer for the selected provider; provider terms, fees and quotas are your responsibility.') }}</p>
+          <p v-if="activeEngine !== 'local'" class="muted engine-note">{{ t('图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度；可在顶部「模型设置」切换。', 'Images leave this computer for the selected provider; provider terms, fees and quotas are your responsibility. Switch in Model settings.') }}</p>
+          <p v-else class="muted engine-note">{{ t('在顶部「模型设置」可切换本机模型或外部 API 模型。', 'Switch local models or external API models in Model settings.') }}</p>
           <div class="split"><strong>{{ t('亮度调节', 'Brightness tuning') }}</strong>
             <label class="tune-toggle"><input type="checkbox" v-model="draft.tuneBrightness" :disabled="locked" :aria-label="t('亮度调节', 'Brightness tuning')" /></label>
           </div>
@@ -741,7 +729,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
         <p v-else-if="productError" class="validation">{{ t('请重新读取产品清单。','Please reload products.') }}</p>
         <p v-else-if="!sourceReady" class="muted">{{ draft.source === 'single' ? t('选择一张商品图片开始。','Select an image to begin.') : t('选择包含原图的文件夹并扫描。','Choose a source folder and scan it.') }}</p>
         <p v-else-if="missing.length" class="validation">{{ missing.join(' · ') }}</p>
-        <p v-else-if="!engineReady" class="validation">{{ t('请在「模型设置」或系统设置启用抠图引擎，等它就绪后再检查配置。','Enable a cutout engine in Model settings or Settings and wait for it to be ready.') }}</p>
+        <p v-else-if="!engineReady" class="validation">{{ t('请在顶部「模型设置」选择并启用可用的模型，等它就绪后再检查配置。','Choose and enable an available model in Model settings, then check again.') }}</p>
         <p v-else-if="stale" class="validation">{{ t('配置已修改，请重新检查。','Settings changed. Please check again.') }}</p>
         <p v-else-if="planPending" class="muted">{{ t('正在检查配置…','Checking settings…') }}</p>
         <p v-else-if="plan?.status === 'invalid'" class="validation">{{ t('请修正上方问题，再重新检查。','Resolve the issues above and check again.') }}</p>
@@ -788,7 +776,7 @@ const roles: Role[] = ['background', 'logo', 'watermark']
 <style scoped>
 .tune-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; margin: 0; }
 .engine-row { align-items: center; margin-top: 4px; }
-.engine-select { max-width: 210px; }
+.engine-current { font-size: 13px; font-weight: 600; }
 .engine-note { margin: 4px 0 8px; }
 .preview-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0f1b2d73; padding: 20px; }
 .preview-dialog { width: min(860px, 94vw); max-height: 92vh; overflow: auto; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 60px #0d1a2e3d; }

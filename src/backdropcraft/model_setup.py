@@ -6,7 +6,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import desktop, models, startup
+from . import desktop, engines, models, startup
 from .errors import AppError
 from .paths import checked_local_path
 
@@ -216,6 +216,8 @@ class ModelSetup:
                     if self._stop.is_set():
                         return
                     startup.save(self.settings.data_dir, name, directory)
+                    if name:
+                        engines.save_active_engine(self.runtime.store, "local")
                 except Exception:
                     self.runtime.change_model(previous.model_selection, previous.model_dir)
                     raise

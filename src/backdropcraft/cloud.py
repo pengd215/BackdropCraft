@@ -176,7 +176,7 @@ def _transport_error(provider: str, error: Exception) -> AppError:
     label = CLOUD_SPECS[provider]["vendor"]
     return AppError(
         "PROVIDER_UNAVAILABLE",
-        f"无法连接 {label}，请检查网络、代理设置或稍后重试。",
+        f"无法连接 {label}，请检查网络、开启代理或稍后重试。",
         503,
         retryable=True,
     )

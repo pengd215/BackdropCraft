@@ -15,7 +15,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
-from . import cloud
+from . import cloud, engines
 from .capabilities import capabilities
 from .config import Settings
 from .credentials import CloudCredentials
@@ -193,6 +193,10 @@ class CloudKeyChoice(StrictModel):
 
 class CloudClearChoice(StrictModel):
     provider: Literal["fal", "photoroom"]
+
+
+class ActiveModelChoice(StrictModel):
+    engine: Literal["local", "fal", "photoroom"]
 
 
 class MaterialPreset(StrictModel):
@@ -375,6 +379,29 @@ def create_app(settings: Settings) -> FastAPI:
         app.state.models.cancel(operation)
         return {"operation": operation}
 
+    @app.post(f"{API}/models/active")
+    def set_active_model(payload: ActiveModelChoice):
+        if payload.engine != "local" and not app.state.credentials.is_configured(payload.engine):
+            raise AppError(
+                "API_KEY_MISSING", "请先填写并测试连接该外部 API 的密钥，再启用外部模型。", 422
+            )
+        if payload.engine == "local":
+            runtime = app.state.runtime.snapshot()
+            local = next(
+                (
+                    item
+                    for item in runtime.get("engines", [])
+                    if isinstance(item, dict) and item.get("id") == "local"
+                ),
+                None,
+            )
+            if local is None or not local.get("ready"):
+                raise AppError("MODEL_NOT_READY", "请先启用本机模型，再切换回本机。", 409)
+        engines.save_active_engine(app.state.store, payload.engine)
+        app.state.preview.release()
+        app.state.runtime.ensure_worker()
+        return {"engine": payload.engine, "active_engine": payload.engine}
+
     def operation_scope(request: Request) -> str:
         return f"{request.method}:{request.url.path}:{request.state.idempotency_key}"
 
@@ -384,6 +411,7 @@ def create_app(settings: Settings) -> FastAPI:
         data["providers"] = [
             {**cloud.cloud_provider_status(item["id"]), **item} for item in data["providers"]
         ]
+        data["active_engine"] = engines.active_engine(app.state.store)
         return data
 
     @app.post(f"{API}/cloud-credentials/test")
@@ -412,7 +440,10 @@ def create_app(settings: Settings) -> FastAPI:
             payload.provider, operation_scope(request)
         )
         if not replayed:
+            if engines.active_engine(app.state.store) == payload.provider:
+                engines.save_active_engine(app.state.store, "local")
             app.state.preview.release()
+            app.state.runtime.ensure_worker()
         return JSONResponse(
             data,
             status_code=status,

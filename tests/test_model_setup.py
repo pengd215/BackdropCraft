@@ -119,7 +119,10 @@ def response(data):
 
 def test_failed_download_retry_replay_and_activation(api):
     client, state, root = api
+    from backdropcraft import engines
+
     models.urllib.request.urlopen.side_effect = [response(b"bad"), response(b"u2netp")]
+    engines.save_active_engine(state.store, "fal")
     key = str(uuid.uuid4())
     assert post(client, choose(), key=key).status_code == 202
     assert wait(state)["phase"] == "failed"
@@ -132,6 +135,7 @@ def test_failed_download_retry_replay_and_activation(api):
     assert result["phase"] == "done" and result["received"] == result["total"] == 6
     assert (root / "models/u2netp.onnx").read_bytes() == b"u2netp"
     assert startup.resolve(root)["model_selection"] == "u2netp"
+    assert engines.active_engine(state.store) == "local"
     assert state.runtime.change_model.call_count == 1
 
 

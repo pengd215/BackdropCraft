@@ -9,10 +9,11 @@
 ### 新增
 
 - 模型设置新增「增强模式」（`birefnet-lite`）：BiRefNet general-lite ONNX，MIT 许可，224,005,088 字节（约 214 MB），1024×1024 输入。仍只在用户确认实验/许可说明后从 rembg v0.0.0 发布资产下载并按固定 SHA-256 校验；不打包、不自动下载。推理对输出先做 sigmoid 再归一化，保留原 Alpha 与影棚背景清理；使用 4 个 CPU intra-op 线程。16 核机器处理 3072×3072 纯色示意图实测约 12 秒/张，明显慢于 u2net。
-- 系统设置新增「外部抠图 API（自带密钥）」：支持 fal.ai（BiRefNet v2）与 Photoroom；提供 API Key 输入框、「测试连接」与「清除密钥」。测试连接会向厂商发送一张 256×256 测试图（可能产生少量费用），成功后保存密钥；密钥使用 Windows DPAPI 按当前用户加密存入本机数据库，只显示后 4 位，接口/日志/前端不返回明文。
-- 设置页写明隐私说明：启用外部引擎后图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度；API Key 不会上传到 BackdropCraft。
-- 工作台「抠图引擎」可选择本机模型或已配置的外部 API。计划快照冻结 `engine`、`model_id`、`model_digest`；预检、任务提交/重试与 Worker 均校验引擎与版本。外部结果仅取厂商返回的 alpha 并缩放到原图尺寸，商品原始 RGB 像素、本地排版、亮度、Logo/水印与导出流程保持不变；亮度预览同样支持外部引擎。
-- 外部 API 错误按类型映射（密钥无效、额度不足、限流、图片被拒、无法连接、响应无效），不包含密钥或厂商原始响应；密钥被清除后相关计划/任务提交返回 `MODEL_VERSION_UNAVAILABLE`；任务处理中禁止清除密钥；替换密钥后下一个任务自动使用新密钥，无需重启 Worker。
+- 「模型设置」统一选择本机模型或外部 API 模型（自带密钥）：本机选项保持 u2net / birefnet-lite / u2netp；外部选项提供 fal.ai（BiRefNet v2）与 Photoroom，切换时可填写 API Key、「测试连接」「测试并启用」，并始终可点「清除密钥」（未配置或测试失败时也可清除输入与已保存密钥；若该外部模型正在使用则自动切回本机）。测试连接会向厂商发送一张 256×256 测试图（可能产生少量费用），成功后保存密钥；密钥使用 Windows DPAPI 按当前用户加密存入本机数据库，只显示后 4 位，接口/日志/前端不返回明文。
+- 模型设置内写明隐私说明：启用外部模型后图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度；API Key 不会上传到 BackdropCraft。
+- 当前模型在服务端保存为 `active_engine`（本机或外部），工作台只读显示当前引擎并在切换后要求重新检查配置；计划快照冻结 `engine`、`model_id`、`model_digest`，预检、任务提交/重试与 Worker 均校验引擎与版本。外部结果仅取厂商返回的 alpha 并缩放到原图尺寸，商品原始 RGB 像素、本地排版、亮度、Logo/水印与导出流程保持不变；亮度预览同样支持外部模型。
+- 外部 API 错误按类型映射（密钥无效、额度不足、限流、图片被拒、无法连接、响应无效），不包含密钥或厂商原始响应；连接失败提示检查网络或开启代理。测试/清除不再锁住整个设置界面，可修改 Key 后直接重试。密钥被清除后相关计划/任务提交返回 `MODEL_VERSION_UNAVAILABLE`；任务处理中禁止清除密钥；替换密钥后下一个任务自动使用新密钥，无需重启 Worker。
+- 更新体验：检查失败时提示开启系统代理后重试；更新弹窗说明必须先退出 BackdropCraft 再双击安装包；安装向导检测到旧程序仍在运行时提供「重试/取消」循环，退出旧程序后点击重试即可继续，不强制结束任务（静默安装仍直接报错）。
 - 本地模型下载、启动与历史记录逻辑不变；Capabilities 的 `runtime.engines` 报告本机与外部引擎状态，`runtime.blocking_reasons` 继续表示本机模型阻塞原因。
 
 ### 已知限制
@@ -24,7 +25,7 @@
 
 ### 验证摘要
 
-- 后端全量回归（`BACKDROPCRAFT_TEST_MODEL_DIR=models`，含真实 u2net/u2netp/birefnet-lite 推理）：**1323 passed, 13 skipped, 1 warning in 264.52s**。跳过为 11 项当前会话无符号链接权限（WinError 1314）与 2 项未设置 `BACKDROPCRAFT_BUNDLE_EXE`（本轮未构建 1.3.0 安装包），未计为通过。前端：45 项测试通过、`vue-tsc --noEmit` 与 `npm run build` 通过；`ruff check` 与 `ruff format --check` 通过。
+- 后端全量回归（`BACKDROPCRAFT_TEST_MODEL_DIR=models`，含真实 u2net/u2netp/birefnet-lite 推理）：**1326 passed, 13 skipped, 1 warning in 188.60s**。跳过为 11 项当前会话无符号链接权限（WinError 1314）与 2 项未设置 `BACKDROPCRAFT_BUNDLE_EXE`（本轮未构建 1.3.0 安装包），未计为通过。前端：45 项测试通过、`vue-tsc --noEmit` 与 `npm run build` 通过；`ruff check` 与 `ruff format --check` 通过。
 
 ## v1.2.1 · 2026-12-29
 

@@ -41,7 +41,7 @@ export interface CloudCredentialProvider {
   saved_at?: number | null
   tested_at?: number | null
 }
-export interface CloudCredentials { providers: CloudCredentialProvider[] }
+export interface CloudCredentials { providers: CloudCredentialProvider[]; active_engine?: 'local' | 'fal' | 'photoroom' }
 export interface Capabilities {
   model_setup?: ModelSetup
   folder_picker?: boolean
@@ -82,7 +82,7 @@ export interface Capabilities {
   runtime: {
     model_ready: boolean; worker_ready: boolean; model_id: string | null; model_digest: string | null
     pipeline_version: string; blocking_reasons: string[]; experimental_only?: boolean; model_metadata?: Record<string, unknown> | null
-    engines?: EngineStatus[]
+    engines?: EngineStatus[]; active_engine?: 'local' | 'fal' | 'photoroom'
   }
   model_metadata?: Record<string, unknown> | null
 }

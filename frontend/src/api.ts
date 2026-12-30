@@ -10,7 +10,10 @@ export const queue = shallowRef<Queue | null>(null)
 export const runtimeReady = computed(() => {
   const runtime = capabilities.value?.runtime
   if (!runtime?.worker_ready) return false
-  if (runtime.engines?.length) return runtime.engines.some(engine => engine.ready)
+  if (runtime.engines?.length) {
+    const active = runtime.active_engine || 'local'
+    return runtime.engines.some(engine => engine.id === active && engine.ready)
+  }
   return !!runtime.model_ready && runtime.blocking_reasons.length === 0
 })
 export const id = encodeURIComponent

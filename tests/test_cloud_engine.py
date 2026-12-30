@@ -19,7 +19,7 @@ from backdropcraft.capabilities import capabilities
 from backdropcraft.cloud import cloud_spec
 from backdropcraft.config import Settings
 from backdropcraft.credentials import CloudCredentials
-from backdropcraft.engines import require_model_runtime
+from backdropcraft.engines import require_model_runtime, save_active_engine
 from backdropcraft.errors import AppError
 from backdropcraft.images import LAYOUT_PROFILE
 from backdropcraft.models import model_spec
@@ -28,16 +28,16 @@ from backdropcraft.storage import Store
 from backdropcraft.worker import WorkerRuntime
 
 
-def engine_list(fal=True, photoroom=False):
+def engine_list(fal=True, photoroom=False, local=True):
     fal_spec, photo_spec = cloud_spec("fal"), cloud_spec("photoroom")
     return [
         {
             "id": "local",
             "label": "本机模型",
-            "ready": True,
+            "ready": local,
             "model_id": model_spec("u2netp")["model_id"],
             "model_digest": model_spec("u2netp")["sha256"],
-            "reason": None,
+            "reason": None if local else "MODEL_NOT_READY",
         },
         {
             "id": "fal",
@@ -58,8 +58,12 @@ def engine_list(fal=True, photoroom=False):
     ]
 
 
-def ready_state(fal=True, photoroom=False):
-    return {**READY, "engines": engine_list(fal=fal, photoroom=photoroom)}
+def ready_state(fal=True, photoroom=False, local=True):
+    return {
+        **READY,
+        "model_ready": local,
+        "engines": engine_list(fal=fal, photoroom=photoroom, local=local),
+    }
 
 
 @contextmanager
@@ -355,3 +359,74 @@ def test_engine_sessions_rejects_snapshot_mismatch(tmp_path):
     with pytest.raises(AppError) as caught:
         sessions.for_snapshot(snapshot)
     assert caught.value.code == "MODEL_VERSION_UNAVAILABLE"
+
+
+def test_active_model_endpoint_switches_and_clearing_key_reverts_to_local(tmp_path, monkeypatch):
+    ensure = Mock()
+    monkeypatch.setattr(worker.WorkerRuntime, "ensure_worker", ensure)
+    monkeypatch.setattr(cloud, "test_connection", lambda provider, key: 19)
+    ready = ready_state(fal=True)
+    monkeypatch.setattr(worker.WorkerRuntime, "snapshot", lambda self: deepcopy(ready))
+    app = create_app(Settings(data_dir=tmp_path / "runtime"))
+    with TestClient(app, base_url=ORIGIN) as client:
+        authorize(app, client)
+
+        def post_route(route, payload):
+            return client.post(
+                f"/api/v1/{route}",
+                headers={"Idempotency-Key": str(uuid.uuid4())},
+                json=payload,
+            )
+
+        initial = client.get("/api/v1/cloud-credentials").json()
+        assert initial["active_engine"] == "local"
+        missing = post_route("models/active", {"engine": "fal"})
+        assert missing.status_code == 422
+        assert missing.json()["error"]["code"] == "API_KEY_MISSING"
+
+        tested = post_route(
+            "cloud-credentials/test", {"provider": "fal", "api_key": "fal-key-123456"}
+        )
+        assert tested.status_code == 200, tested.text
+        activated = post_route("models/active", {"engine": "fal"})
+        assert activated.status_code == 200, activated.text
+        assert activated.json()["active_engine"] == "fal"
+        assert client.get("/api/v1/cloud-credentials").json()["active_engine"] == "fal"
+
+        cleared = post_route("cloud-credentials/clear", {"provider": "fal"})
+        assert cleared.status_code == 200, cleared.text
+        assert client.get("/api/v1/cloud-credentials").json()["active_engine"] == "local"
+
+
+def test_active_local_requires_ready_local_engine(tmp_path, monkeypatch):
+    ready = ready_state(fal=True, local=False)
+    monkeypatch.setattr(worker.WorkerRuntime, "snapshot", lambda self: deepcopy(ready))
+    app = create_app(Settings(data_dir=tmp_path / "runtime"))
+    with TestClient(app, base_url=ORIGIN) as client:
+        authorize(app, client)
+        response = client.post(
+            "/api/v1/models/active",
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+            json={"engine": "local"},
+        )
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "MODEL_NOT_READY"
+
+
+def test_runtime_active_engine_resolves_configured_provider_only(tmp_path):
+    store = Store(Settings(data_dir=tmp_path / "runtime"))
+    credentials = CloudCredentials(store)
+    credentials.save("fal", "fal-key-123456")
+    save_active_engine(store, "fal")
+    runtime = object.__new__(WorkerRuntime)
+    runtime.store = store
+    runtime.process = None
+    runtime._lock = threading.Lock()
+    runtime._changing = threading.RLock()
+    runtime._model_check = None
+    runtime._local_reason = "MODEL_NOT_READY"
+    runtime.credentials = CloudCredentials(store)
+    runtime._status = capabilities(store.settings)["runtime"]
+    assert runtime._snapshot()["active_engine"] == "fal"
+    credentials.clear("fal")
+    assert runtime._snapshot()["active_engine"] == "local"

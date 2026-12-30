@@ -4,6 +4,30 @@ from __future__ import annotations
 
 from .errors import AppError
 
+ACTIVE_ENGINE_KEY = "active_engine_v1"
+ENGINE_IDS = ("local", "fal", "photoroom")
+
+
+def active_engine(store) -> str:
+    with store.connect() as connection:
+        row = connection.execute(
+            "SELECT value FROM application_metadata WHERE key = ?", (ACTIVE_ENGINE_KEY,)
+        ).fetchone()
+    value = row["value"] if row else "local"
+    return value if value in ENGINE_IDS else "local"
+
+
+def save_active_engine(store, engine: str) -> str:
+    if engine not in ENGINE_IDS:
+        raise AppError("VALIDATION_ERROR", "不支持的抠图引擎。", 422)
+    with store.connect() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "INSERT OR REPLACE INTO application_metadata VALUES (?, ?)",
+            (ACTIVE_ENGINE_KEY, engine),
+        )
+    return engine
+
 
 def engine_entry(runtime: dict, engine_id: str = "local") -> dict | None:
     engines = runtime.get("engines")
