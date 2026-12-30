@@ -1,24 +1,43 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { tr, errorText, t } from '../i18n'
 import { asError, capabilities, connection, queue, query, request, runtimeReady, unresolvedWrites, useCommand, refreshSystem } from '../api'
 import { options, preferredModel, progressLabel, type Catalog } from '../model_setup'
-import type { CloudCredentials, ModelName } from '../types'
+import type { CloudCredentials, CredentialField, ModelName } from '../types'
 import ErrorNotice from './ErrorNotice.vue'
 
-type ProviderId = 'fal' | 'photoroom'
+type ProviderId = 'tencent' | 'volcengine' | 'fal' | 'photoroom'
 type Tab = 'local' | 'external'
-const PROVIDERS: readonly ProviderId[] = ['fal', 'photoroom']
-const providerTitle = (id: ProviderId) => id === 'fal' ? 'fal.ai · BiRefNet v2' : 'Photoroom'
-const providerDetail = (id: ProviderId) => id === 'fal'
-  ? t('云端 BiRefNet，使用你自己的 fal.ai API Key，按量计费。', 'Cloud BiRefNet using your own fal.ai API key; pay per use.')
-  : t('商品图抠图，使用你自己的 Photoroom API Key，按张计费。', 'Product cutout using your own Photoroom API key; pay per image.')
+const PROVIDERS: readonly ProviderId[] = ['tencent', 'volcengine', 'fal', 'photoroom']
+const FALLBACK_FIELDS: Record<ProviderId, CredentialField[]> = {
+  tencent: [
+    { name: 'secret_id', label: 'SecretId', secret: true },
+    { name: 'secret_key', label: 'SecretKey', secret: true },
+    { name: 'bucket', label: 'Bucket（名称-APPID）', secret: false },
+    { name: 'region', label: 'Region', secret: false },
+  ],
+  volcengine: [{ name: 'api_key', label: 'API Key', secret: true }],
+  fal: [{ name: 'api_key', label: 'API Key', secret: true }],
+  photoroom: [{ name: 'api_key', label: 'API Key', secret: true }],
+}
+const providerTitle = (id: ProviderId) => id === 'tencent'
+  ? t('腾讯云 · 商品抠图', 'Tencent Cloud · Product cutout')
+  : id === 'volcengine'
+    ? t('火山引擎 · 智能抠图', 'Volcengine · Smart cutout')
+    : id === 'fal' ? 'fal.ai · BiRefNet v2' : 'Photoroom'
+const providerDetail = (id: ProviderId) => id === 'tencent'
+  ? t('数据万象商品抠图；需 SecretId、SecretKey、Bucket 与 Region。', 'COS Data Processing product cutout; requires SecretId, SecretKey, Bucket and Region.')
+  : id === 'volcengine'
+    ? t('AI MediaKit 智能抠图；填写控制台 API Key。', 'AI MediaKit smart cutout using your console API key.')
+    : id === 'fal'
+      ? t('云端 BiRefNet，使用你自己的 fal.ai API Key，按量计费。', 'Cloud BiRefNet using your own fal.ai API key; pay per use.')
+      : t('商品图抠图，使用你自己的 Photoroom API Key，按张计费。', 'Product cutout using your own Photoroom API key; pay per image.')
 
 const dialog = ref<HTMLDialogElement>()
 const catalog = ref<Catalog>()
 const tab = ref<Tab>('local')
 const localChoice = ref<ModelName>('u2net')
-const providerChoice = ref<ProviderId>('fal')
+const providerChoice = ref<ProviderId>('tencent')
 const directory = ref('')
 const accepted = ref(false)
 const scanning = ref(false)
@@ -32,7 +51,7 @@ const isLocal = computed(() => tab.value === 'local')
 const installed = computed(() => catalog.value?.installed[localChoice.value])
 const localCurrent = computed(() => isLocal.value && activeEngine.value === 'local' && localChoice.value === activeLocalId.value && runtimeReady.value)
 const cloud = ref<CloudCredentials>()
-const cloudKey = ref('')
+const cloudForm = reactive<Record<string, string>>({})
 const cloudMessage = ref('')
 const cloudError = ref('')
 const cloudLoading = ref(false)
@@ -45,9 +64,20 @@ const blocked = computed(() => !!queue.value?.active_job_id || (!!queue.value?.q
 const allow = computed(() => !busy.value && !blocked.value && !unresolvedWrites.size)
 const title = computed(() => state.value.prompt ? '选择抠图模式' : '模型设置')
 const notice = ref('')
-const canTest = computed(() => !cloudLoading.value && connection.authorized && (!!cloudKey.value.trim() || configured.value))
+const providerFields = computed<CredentialField[]>(() => providerInfo.value?.fields?.length ? providerInfo.value.fields : FALLBACK_FIELDS[providerChoice.value])
+const hasInput = computed(() => providerFields.value.some(field => !!(cloudForm[field.name] || '').trim()))
+const filled = computed(() => providerFields.value.length > 0 && providerFields.value.every(field => !!(cloudForm[field.name] || '').trim()))
+const readyToSave = computed(() => filled.value || (!hasInput.value && configured.value))
+const canTest = computed(() => !cloudLoading.value && connection.authorized && readyToSave.value)
 const canClear = computed(() => !cloudLoading.value && connection.authorized)
-const canEnable = computed(() => !busy.value && !blocked.value && !unresolvedWrites.size && connection.authorized && (configured.value || !!cloudKey.value.trim()))
+const canEnable = computed(() => !busy.value && !blocked.value && !unresolvedWrites.size && connection.authorized && readyToSave.value)
+function fieldValues(): Record<string, string> | null {
+  if (!hasInput.value) return null
+  return Object.fromEntries(providerFields.value.map(field => [field.name, (cloudForm[field.name] || '').trim()]))
+}
+function resetCloudForm() {
+  for (const key of Object.keys(cloudForm)) delete cloudForm[key]
+}
 let scanId = 0
 let submittedAt = 0
 
@@ -92,7 +122,7 @@ function open() {
   dialog.value.showModal()
   notice.value = ''
   directory.value = ''
-  cloudKey.value = ''
+  resetCloudForm()
   cloudMessage.value = ''
   cloudError.value = ''
   if (!command.locked.value) command.error.value = null
@@ -114,7 +144,7 @@ watch(() => connection.authorized, allowed => {
   else if (command.locked.value) open()
 })
 watch(localChoice, () => { accepted.value = false; error.value = '' })
-watch(providerChoice, () => { cloudMessage.value = ''; cloudError.value = ''; cloudKey.value = '' })
+watch(providerChoice, () => { cloudMessage.value = ''; cloudError.value = ''; resetCloudForm() })
 watch([state, pending], ([next, operation]) => {
   if (!operation) return
   if (next.operation !== operation) {
@@ -181,10 +211,10 @@ async function testCloud() {
   cloudError.value = ''
   try {
     const result = await postJson<{ ok: boolean; latency_ms: number; credentials: CloudCredentials }>(
-      '/cloud-credentials/test', { provider: providerChoice.value, api_key: cloudKey.value.trim() || null },
+      '/cloud-credentials/test', { provider: providerChoice.value, fields: fieldValues() },
     )
     cloud.value = result.credentials
-    cloudKey.value = ''
+    resetCloudForm()
     cloudMessage.value = t('连接成功，已加密保存密钥。', 'Connected. The key is saved encrypted.') + ' · ' + result.latency_ms + ' ms'
     await refreshSystem()
   } catch (cause) {
@@ -203,7 +233,7 @@ async function clearCloud() {
       '/cloud-credentials/clear', { provider: providerChoice.value },
     )
     cloud.value = result.credentials
-    cloudKey.value = ''
+    resetCloudForm()
     cloudMessage.value = wasActive
       ? t('已清除密钥，并切回本机模型。', 'The key was removed and the model switched back to local.')
       : t('已清除该厂商的密钥。', 'The key for this provider was removed.')
@@ -219,13 +249,13 @@ async function enableExternal() {
   cloudMessage.value = ''
   cloudError.value = ''
   try {
-    const key = cloudKey.value.trim()
-    if (key || !configured.value) {
+    const fields = fieldValues()
+    if (fields || !configured.value) {
       const tested = await postJson<{ credentials: CloudCredentials }>(
-        '/cloud-credentials/test', { provider: providerChoice.value, api_key: key },
+        '/cloud-credentials/test', { provider: providerChoice.value, fields },
       )
       cloud.value = tested.credentials
-      cloudKey.value = ''
+      resetCloudForm()
     }
     await postJson('/models/active', { engine: providerChoice.value })
     await refreshSystem()
@@ -315,23 +345,25 @@ async function enableExternal() {
               </span>
               <span class="description">{{ providerDetail(id) }}</span>
               <small>{{ cloud?.providers.find(item => item.id === id)?.estimate || tr('外部 API · 按量计费') }}</small>
-              <span class="availability" :class="{ ready: cloud?.providers.find(item => item.id === id)?.configured }">{{ activeEngine === id ? tr('当前使用') : cloud?.providers.find(item => item.id === id)?.configured ? tr('已配置 · ****') + (cloud?.providers.find(item => item.id === id)?.last4 || '') : tr('需要密钥') }}</span>
+              <span class="availability" :class="{ ready: cloud?.providers.find(item => item.id === id)?.configured }">{{ activeEngine === id ? tr('当前使用') : cloud?.providers.find(item => item.id === id)?.configured ? tr('已配置') + ' · ' + (cloud?.providers.find(item => item.id === id)?.summary || ('****' + (cloud?.providers.find(item => item.id === id)?.last4 || ''))) : tr('需要密钥') }}</span>
             </button>
           </div>
           <section class="cloud-panel" aria-live="polite">
             <p class="privacy">{{ t('启用后图片会离开本机，发送给你选择的 fal.ai 或 Photoroom；由用户自行承担厂商条款、费用与额度。API Key 使用 Windows DPAPI 加密保存在本机，不会上传到 BackdropCraft；仅使用外部模型时上传原图。', 'When enabled, images leave this computer and are sent to fal.ai or Photoroom that you choose; provider terms, fees and quotas are your responsibility. The API key is stored locally encrypted with Windows DPAPI and is never sent to BackdropCraft. Only external-model plans upload the original image.') }}</p>
             <p class="cloud-state" role="status">
-              <template v-if="providerInfo">{{ configured ? t('已保存密钥', 'Key saved') + ' · ****' + (providerInfo.last4 || '') : t('尚未配置', 'Not configured') }}</template>
+              <template v-if="providerInfo">{{ configured ? t('已保存', 'Saved') + ' · ' + (providerInfo.summary || ('****' + (providerInfo.last4 || ''))) : t('尚未配置', 'Not configured') }}</template>
               <span v-if="providerInfo?.estimate" class="muted"> · {{ providerInfo.estimate }}</span>
             </p>
-            <label for="model-cloud-key">API Key</label>
-            <input id="model-cloud-key" v-model="cloudKey" type="password" autocomplete="new-password" spellcheck="false" :disabled="cloudLoading || !connection.authorized"
-              :placeholder="configured ? t('已保存，输入新 Key 可替换', 'Saved; enter a new key to replace') : t('粘贴厂商控制台生成的 API Key', 'Paste the API key from the provider console')" />
+            <div v-for="field in providerFields" :key="field.name" class="cloud-field">
+              <label :for="'model-cloud-' + field.name">{{ field.label }}</label>
+              <input :id="'model-cloud-' + field.name" v-model="cloudForm[field.name]" :type="field.secret ? 'password' : 'text'" autocomplete="off" spellcheck="false" :disabled="cloudLoading || !connection.authorized"
+                :placeholder="configured ? t('已保存；填写全部字段可替换', 'Saved; fill all fields to replace') : (field.placeholder || field.label)" />
+            </div>
             <div class="cloud-actions">
               <button type="button" :disabled="!canTest" @click="testCloud">{{ cloudLoading ? tr('正在测试…') : tr('测试连接') }}</button>
               <button type="button" :disabled="!canClear" @click="clearCloud">{{ tr('清除密钥') }}</button>
             </div>
-            <p class="muted test-note">{{ t('测试连接会向厂商发送一张 256×256 测试图，可能产生少量费用；成功后加密保存该密钥。', 'Testing sends a 256×256 test image to the provider and may cost a small amount; a successful key is saved encrypted.') }}</p>
+            <p class="muted test-note">{{ t('测试连接会向厂商发送一张 256×256 测试图，可能产生少量费用；成功后加密保存凭据。', 'Testing sends a 256×256 test image to the provider and may cost a small amount; successful credentials are saved encrypted.') }}</p>
             <p v-if="cloudMessage" class="success-text" role="status">{{ cloudMessage }}</p>
             <p v-if="cloudError" class="failure" role="alert">{{ cloudError }}</p>
           </section>
@@ -346,7 +378,7 @@ async function enableExternal() {
           <template v-else>
             <button class="quiet" :disabled="command.busy.value" @click="close">{{ tr('返回工作台') }}</button>
             <button v-if="externalCurrent" class="primary" @click="close">{{ tr('当前使用') }}</button>
-            <button v-else class="primary" :disabled="!canEnable" @click="enableExternal">{{ cloudLoading ? tr('正在连接…') : (configured && !cloudKey.trim()) ? tr('启用模型') : tr('测试并启用') }}</button>
+            <button v-else class="primary" :disabled="!canEnable" @click="enableExternal">{{ cloudLoading ? tr('正在连接…') : (configured && !hasInput) ? tr('启用模型') : tr('测试并启用') }}</button>
           </template>
         </div>
         <ErrorNotice :error="command.error.value" :retry="command.retryable.value" :busy="command.busy.value" @retry="command.retry" />
@@ -389,6 +421,8 @@ h2 { font-size: 22px; margin-bottom: 4px; }
 .cloud-panel { margin-top: 14px; padding: 14px; border-radius: 12px; background: #f6f9ff; border: 1px solid #dbe6fb; }
 .privacy { margin: 0 0 10px; padding: 10px 12px; background: #fff7e8; border: 1px solid #f0d39b; border-radius: 9px; color: #6b4a12; font-size: 12.5px; line-height: 1.55; }
 .cloud-panel label { font-size: 13px; font-weight: 600; margin: 8px 0 6px; }
+.cloud-field { display: grid; margin-bottom: 6px; }
+.cloud-field input { width: 100%; }
 .cloud-state { margin: 0 0 6px; font-size: 13px; }
 .cloud-actions { margin-top: 10px; flex-wrap: wrap; }
 .cloud-actions button { min-width: 104px; }

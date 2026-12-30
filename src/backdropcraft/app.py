@@ -187,16 +187,17 @@ class ModelChoice(StrictModel):
 
 
 class CloudKeyChoice(StrictModel):
-    provider: Literal["fal", "photoroom"]
+    provider: Literal["tencent", "volcengine", "fal", "photoroom"]
     api_key: Annotated[str, Field(max_length=512)] | None = None
+    fields: dict[str, Annotated[str, Field(max_length=512)]] | None = None
 
 
 class CloudClearChoice(StrictModel):
-    provider: Literal["fal", "photoroom"]
+    provider: Literal["tencent", "volcengine", "fal", "photoroom"]
 
 
 class ActiveModelChoice(StrictModel):
-    engine: Literal["local", "fal", "photoroom"]
+    engine: Literal["local", "tencent", "volcengine", "fal", "photoroom"]
 
 
 class MaterialPreset(StrictModel):
@@ -416,9 +417,10 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post(f"{API}/cloud-credentials/test")
     def test_cloud_credentials(payload: CloudKeyChoice, request: Request):
+        value = payload.fields if payload.fields is not None else payload.api_key
         status, data, replayed = app.state.credentials.test_and_save(
             payload.provider,
-            payload.api_key,
+            value,
             operation_scope(request),
             cloud.test_connection,
         )

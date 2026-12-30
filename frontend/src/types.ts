@@ -21,16 +21,23 @@ export interface ModelSetup {
   total?: number
   message?: string
 }
+export type EngineId = 'local' | 'tencent' | 'volcengine' | 'fal' | 'photoroom'
 export interface EngineStatus {
-  id: 'local' | 'fal' | 'photoroom'
+  id: EngineId
   label: string
   ready: boolean
   model_id: string | null
   model_digest: string | null
   reason?: string | null
 }
+export interface CredentialField {
+  name: string
+  label: string
+  secret: boolean
+  placeholder?: string
+}
 export interface CloudCredentialProvider {
-  id: 'fal' | 'photoroom'
+  id: Exclude<EngineId, 'local'>
   label: string
   vendor: string
   estimate: string
@@ -38,10 +45,12 @@ export interface CloudCredentialProvider {
   privacy_url: string
   configured: boolean
   last4?: string | null
+  summary?: string | null
+  fields?: CredentialField[]
   saved_at?: number | null
   tested_at?: number | null
 }
-export interface CloudCredentials { providers: CloudCredentialProvider[]; active_engine?: 'local' | 'fal' | 'photoroom' }
+export interface CloudCredentials { providers: CloudCredentialProvider[]; active_engine?: EngineId }
 export interface Capabilities {
   model_setup?: ModelSetup
   folder_picker?: boolean
@@ -82,7 +91,7 @@ export interface Capabilities {
   runtime: {
     model_ready: boolean; worker_ready: boolean; model_id: string | null; model_digest: string | null
     pipeline_version: string; blocking_reasons: string[]; experimental_only?: boolean; model_metadata?: Record<string, unknown> | null
-    engines?: EngineStatus[]; active_engine?: 'local' | 'fal' | 'photoroom'
+    engines?: EngineStatus[]; active_engine?: EngineId
   }
   model_metadata?: Record<string, unknown> | null
 }

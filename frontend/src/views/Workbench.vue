@@ -96,7 +96,7 @@ const scope = computed(() => previewScope(editingChild.value ? selectedDirectory
 const customCount = computed(() => Object.keys(draft.overrides).length)
 const emptyOverride = (path: string): Override => ({ relative_path: path, background: { mode: 'inherit' }, logo: { mode: 'inherit' }, watermark: { mode: 'inherit' } })
 const activeEngine = computed(() => capabilities.value?.runtime.active_engine || 'local')
-const activeEngineLabel = computed(() => activeEngine.value === 'fal' ? 'fal.ai · BiRefNet v2' : activeEngine.value === 'photoroom' ? 'Photoroom' : t('本机模型', 'Local model'))
+const activeEngineLabel = computed(() => activeEngine.value === 'tencent' ? t('腾讯云 · 商品抠图', 'Tencent Cloud · Product cutout') : activeEngine.value === 'volcengine' ? t('火山引擎 · 智能抠图', 'Volcengine · Smart cutout') : activeEngine.value === 'fal' ? 'fal.ai · BiRefNet v2' : activeEngine.value === 'photoroom' ? 'Photoroom' : t('本机模型', 'Local model'))
 const engineReady = computed(() => {
   const runtime = capabilities.value?.runtime
   if (runtime?.engines?.length) {

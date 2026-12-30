@@ -30,12 +30,13 @@ Local-first product image processing — AI background removal, batch compositin
 
 ### 外部 API 模型（自带密钥，可选）
 
-顶部「模型设置」统一选择本机模型或外部 API 模型，支持 **fal.ai（BiRefNet v2）** 与 **Photoroom**：
+顶部「模型设置」统一选择本机模型或外部 API 模型，支持 **腾讯云数据万象（商品抠图）**、**火山引擎 AI MediaKit（智能抠图）**、**fal.ai（BiRefNet v2）** 与 **Photoroom**：
 
-- 选择外部模型后填写自己的 API Key（不是 BackdropCraft 账号，不需要充值），点击「测试连接」或「测试并启用」。测试会向厂商发送一张 256×256 测试图，可能产生少量费用；成功后密钥使用 **Windows DPAPI（绑定当前用户）** 加密保存在本机数据库，界面只显示后 4 位。
+- 选择外部模型后填写自己的凭据（不是 BackdropCraft 账号，不需要充值）：腾讯云需填写 SecretId、SecretKey、COS 存储桶（名称-APPID）与 Region；火山引擎填写 AI MediaKit 的控制台 API Key；fal.ai / Photoroom 填写 API Key。点击「测试连接」或「测试并启用」；测试会向厂商发送一张 256×256 测试图，可能产生少量费用。成功后凭据使用 **Windows DPAPI（绑定当前用户）** 加密保存在本机数据库，界面只显示脱敏摘要（如存储桶/地域/后 4 位）。
 - 开关随时可清除：即使 Key 未保存、测试失败或界面处于错误状态，也可以点「清除密钥」清空输入并删除已保存 Key；若正在使用该外部模型会自动切回本机模型。任务处理中服务端会拒绝清除。
 - 启用后图片会离开本机并发送给所选厂商，由用户自行承担厂商条款、费用与额度；API Key 不会上传到 BackdropCraft。模型设置里有同样的隐私说明。
 - 当前模型为外部模型时，计划快照会冻结引擎与版本；厂商只返回透明结果，BackdropCraft 只取其 alpha 并缩放到原图尺寸，商品原始像素、本地排版/亮度/水印/导出流程不变。
+- 腾讯云使用你自己的 COS 存储桶临时上传原图（`backdropcraft-temp/` 前缀），调用 `GoodsMatting` 后删除临时对象；需已开通 COS 与数据万象商品抠图权限。火山引擎通过 `mediakit://` 预签名上传后调用同步抠图接口；临时媒体按火山引擎规则清理。
 - 检查更新或测试外部连接失败时，先确认网络；无法访问 GitHub 或厂商服务时请开启系统代理后重试。
 
 ### 备用 ZIP 安装方式
@@ -129,7 +130,7 @@ Local-first product image processing — AI background removal, batch compositin
 
 ## 当前状态
 
-**v1.3.0（2026-12-30）** 新增可选本地增强模型 BiRefNet（`birefnet-lite`，MIT）与「模型设置」统一模型选择：本机模型或外部 API 模型（fal.ai / Photoroom；自带 API Key，Windows DPAPI 加密保存，隐私说明随模型设置展示，清除密钥始终可用）；默认仍为本机 u2net/u2netp，不提供中转账号或充值。检查更新增加代理提示，安装向导支持退出旧程序后点击重试继续安装。升级前先等待任务结束并退出旧版；安装程序尚未签名，模型需用户自行确认启用。
+**v1.3.0（2026-12-30）** 新增可选本地增强模型 BiRefNet（`birefnet-lite`，MIT）与「模型设置」统一模型选择：本机模型或外部 API 模型（腾讯云数据万象、火山引擎 AI MediaKit、fal.ai、Photoroom；自带凭据，Windows DPAPI 加密保存，隐私说明随模型设置展示，清除密钥始终可用）；默认仍为本机 u2net/u2netp，不提供中转账号或充值。检查更新增加代理提示，安装向导支持退出旧程序后点击重试继续安装。升级前先等待任务结束并退出旧版；安装程序尚未签名，模型需用户自行确认启用。
 
 - 已实现：回环服务、一次性会话、Host/Origin/CSRF 检查、能力查询、单图/素材接收、素材路径导入、受控缩略图及 SQLite 持久幂等记录。
 - 已实现 scan/plan API：有界后台准备、持久扫描清单、目录逐项继承、素材排除、内容指纹/画布/输出冲突预检、生效规则和问题分页查询；不创建输出目录或成品。

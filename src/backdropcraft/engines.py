@@ -5,7 +5,7 @@ from __future__ import annotations
 from .errors import AppError
 
 ACTIVE_ENGINE_KEY = "active_engine_v1"
-ENGINE_IDS = ("local", "fal", "photoroom")
+ENGINE_IDS = ("local", "tencent", "volcengine", "fal", "photoroom")
 
 
 def active_engine(store) -> str:

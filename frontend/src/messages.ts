@@ -477,6 +477,7 @@ export const messages: Record<string, string> = {
   "外部 API 模型（自带密钥）": "External API models (bring your own key)",
   "模型类型": "Model type",
   "外部模型": "External models",
+  "已配置": "Configured",
   "默认在本机处理；外部模型由你提供 API Key，启用后图片会离开本机。": "Local processing by default; external models use your API key and send images off this computer.",
   "外部 API 模型": "External API models",
   "外部 API · 按量计费": "External API · pay per use",

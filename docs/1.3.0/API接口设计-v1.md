@@ -539,7 +539,7 @@ bootstrap 交换不要求已有 CSRF/幂等 key；token 过期或已用返回 40
 }
 ```
 
-所有顶层字段均必填（`engine` 可省略，默认 `local`），overrides 可为空数组。source 使用 kind 判别，禁止同时提交 scan_id 与 upload_id。uniform 必须无 overrides，single 只能 uniform。ratio/output_format 必须属于 capabilities。skip_policy 为 `never|verified_match`，后者仅在功能启用时可用。`engine` 取 `local|fal|photoroom`；选择外部引擎时，预检要求对应 API Key 已配置（否则问题码 `API_KEY_MISSING`），并在快照写入 `engine`、`model_id`、`model_digest`；提交、重试与 Worker 校验快照与当前引擎；清除 Key 后返回 `MODEL_VERSION_UNAVAILABLE`。
+所有顶层字段均必填（`engine` 可省略，默认 `local`），overrides 可为空数组。source 使用 kind 判别，禁止同时提交 scan_id 与 upload_id。uniform 必须无 overrides，single 只能 uniform。ratio/output_format 必须属于 capabilities。skip_policy 为 `never|verified_match`，后者仅在功能启用时可用。`engine` 取 `local|tencent|volcengine|fal|photoroom`；选择外部引擎时，预检要求对应 API Key 已配置（否则问题码 `API_KEY_MISSING`），并在快照写入 `engine`、`model_id`、`model_digest`；提交、重试与 Worker 校验快照与当前引擎；清除 Key 后返回 `MODEL_VERSION_UNAVAILABLE`。
 
 202 返回 `Plan` 初始资源，Location 指向查询地址。其字段定义如下：
 
@@ -656,10 +656,10 @@ invalid 表示存在业务阻断项，failed 表示计划准备发生系统性�
 
 ### 7.8 外部抠图 API 凭据（BYOK）
 
-- `GET /cloud-credentials` 返回 `providers`：`id`（`fal|photoroom`）、`label`、`vendor`、`estimate`、`terms_url`、`privacy_url`、`configured`、`last4`、`saved_at`、`tested_at`，以及 `active_engine`（`local|fal|photoroom`）。响应永不含明文 Key。
-- `POST /models/active` 请求 `{"engine":"local|fal|photoroom"}`：外部模型必须先已保存 Key（否则 422 `API_KEY_MISSING`）；切回 `local` 要求本机模型当前可用（否则 409 `MODEL_NOT_READY`）；成功后刷新 capabilities 的 `runtime.active_engine` 并释放预览缓存。
-- `POST /cloud-credentials/test` 请求 `{"provider":"fal|photoroom","api_key":"..."}`；省略 `api_key` 时测试已保存 Key。服务端向厂商发送 256×256 测试图（可能产生少量厂商费用），成功后用 Windows DPAPI 加密保存并返回 `ok`、`provider`、`latency_ms`、`credentials`。错误码：`API_KEY_INVALID`、`API_KEY_QUOTA`、`PROVIDER_RATE_LIMITED`、`PROVIDER_REQUEST_REJECTED`、`PROVIDER_RESPONSE_INVALID`、`PROVIDER_UNAVAILABLE`；错误消息不包含 Key。
-- `POST /cloud-credentials/clear` 请求 `{"provider":"fal|photoroom"}`；未配置也可调用（幂等清除）；有活动或排队任务时返回 409 `QUEUE_BUSY`；成功后若 `active_engine` 是 `provider` 则切回 `local`，释放预览缓存并返回 `cleared` 与最新 `credentials`。
+- `GET /cloud-credentials` 返回 `providers`：`id`（`tencent|volcengine|fal|photoroom`）、`label`、`vendor`、`estimate`、`terms_url`、`privacy_url`、`configured`、`last4`、`saved_at`、`tested_at`，以及 `active_engine`（`local|tencent|volcengine|fal|photoroom`）。响应永不含明文 Key。
+- `POST /models/active` 请求 `{"engine":"local|tencent|volcengine|fal|photoroom"}`：外部模型必须先已保存 Key（否则 422 `API_KEY_MISSING`）；切回 `local` 要求本机模型当前可用（否则 409 `MODEL_NOT_READY`）；成功后刷新 capabilities 的 `runtime.active_engine` 并释放预览缓存。
+- `POST /cloud-credentials/test` 请求 `{"provider":"tencent|volcengine|fal|photoroom","fields":{...}}`（旧单 Key 仍兼容 `api_key`）；`fields` 为 `null` 时测试已保存凭据。腾讯云字段：`secret_id`、`secret_key`、`bucket`、`region`；其他厂商字段：`api_key`。服务端向厂商发送 256×256 测试图（可能产生少量厂商费用），成功后用 Windows DPAPI 加密保存并返回 `ok`、`provider`、`latency_ms`、`credentials`。错误码：`API_KEY_INVALID`、`API_KEY_QUOTA`、`PROVIDER_RATE_LIMITED`、`PROVIDER_REQUEST_REJECTED`、`PROVIDER_RESPONSE_INVALID`、`PROVIDER_UNAVAILABLE`；错误消息不包含 Key。
+- `POST /cloud-credentials/clear` 请求 `{"provider":"tencent|volcengine|fal|photoroom"}`；未配置也可调用（幂等清除）；有活动或排队任务时返回 409 `QUEUE_BUSY`；成功后若 `active_engine` 是 `provider` 则切回 `local`，释放预览缓存并返回 `cleared` 与最新 `credentials`。
 - 相关写接口均受本机会话、CSRF 与幂等键保护。`runtime.engines` 报告本机与外部引擎的 `ready`、`model_id`、`model_digest` 与阻塞原因；`runtime.active_engine` 为当前模型设置（未配置的外部模型会解析回 `local`）。
 - 亮度预览按计划 `engine` 调用本机模型或外部 API；外部 API 仅返回透明结果，服务端只取 alpha 并缩放到原图尺寸，再走本地合成与亮度逻辑。
 

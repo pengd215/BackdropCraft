@@ -105,3 +105,69 @@ def test_testing_stored_key_without_retyping(tmp_path):
         ("photoroom", "pr-secret-123456"),
         ("photoroom", "pr-secret-123456"),
     ]
+
+
+def test_tencent_fields_are_encrypted_and_summary_hides_secrets(tmp_path):
+    credentials = CloudCredentials(store_at(tmp_path))
+    fields = {
+        "secret_id": "AKIDexample123456",
+        "secret_key": "secretkey1234567890",
+        "bucket": "examplebucket-1250000000",
+        "region": "ap-guangzhou",
+    }
+    tested = []
+    credentials.test_and_save(
+        "tencent", fields, "tencent-scope", lambda p, c: tested.append((p, c)) or 88
+    )
+    assert tested == [("tencent", fields)]
+    snapshot = credentials.snapshot()
+    tencent = next(item for item in snapshot["providers"] if item["id"] == "tencent")
+    assert tencent["configured"] is True
+    assert tencent["last4"] == "7890"
+    assert tencent["summary"] == "examplebucket-1250000000 · ap-guangzhou · ****7890"
+    assert "secretkey1234567890" not in json.dumps(snapshot)
+    assert credentials.get_fields("tencent") == fields
+    raw = (tmp_path / "runtime" / "backdropcraft.sqlite3").read_bytes()
+    assert b"secretkey1234567890" not in raw
+
+
+def test_tencent_field_validation_and_stored_test(tmp_path):
+    credentials = CloudCredentials(store_at(tmp_path))
+    valid = {
+        "secret_id": "AKIDexample123456",
+        "secret_key": "secretkey1234567890",
+        "bucket": "examplebucket-1250000000",
+        "region": "ap-guangzhou",
+    }
+    for bad in (
+        {**valid, "bucket": "examplebucket"},
+        {**valid, "bucket": "ExampleBucket-1250000000"},
+        {**valid, "region": "ap guangzhou"},
+        {**valid, "secret_key": "short"},
+        {key: value for key, value in valid.items() if key != "region"},
+        {**valid, "extra": "x"},
+    ):
+        with pytest.raises(AppError) as caught:
+            credentials.save("tencent", bad)
+        assert caught.value.code == "VALIDATION_ERROR"
+
+    calls = []
+    credentials.test_and_save("tencent", valid, "scope-1", lambda p, c: calls.append(c) or 10)
+    credentials.test_and_save("tencent", None, "scope-2", lambda p, c: calls.append(c) or 11)
+    assert calls == [valid, valid]
+
+
+def test_legacy_bare_key_record_still_loads(tmp_path):
+    store = store_at(tmp_path)
+    credentials = CloudCredentials(store)
+    encrypted = protect("legacy-fal-key-123456")
+    with store.connect() as connection:
+        payload = {"version": 1, "providers": {"fal": {"ciphertext": encrypted, "last4": "3456"}}}
+        connection.execute(
+            "INSERT OR REPLACE INTO application_metadata VALUES ('cloud_credentials_v1', ?)",
+            (json.dumps(payload),),
+        )
+    assert credentials.get_fields("fal") == {"api_key": "legacy-fal-key-123456"}
+    assert credentials.get("fal") == "legacy-fal-key-123456"
+    fal = next(item for item in credentials.snapshot()["providers"] if item["id"] == "fal")
+    assert fal["summary"] == "****3456"

@@ -1,4 +1,4 @@
-"""Encrypted local storage for user-supplied cloud cutout API keys (Windows DPAPI)."""
+"""Encrypted local storage for user-supplied cloud cutout API credentials (Windows DPAPI)."""
 
 from __future__ import annotations
 
@@ -7,17 +7,72 @@ import ctypes
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from ctypes import wintypes
 
 from .errors import AppError
 
-PROVIDERS = ("fal", "photoroom")
+PROVIDERS = ("tencent", "volcengine", "fal", "photoroom")
+FIELD_SCHEMAS: dict[str, tuple[dict, ...]] = {
+    "fal": (
+        {
+            "name": "api_key",
+            "label": "API Key",
+            "secret": True,
+            "placeholder": "fal.ai 控制台生成的 API Key",
+        },
+    ),
+    "photoroom": (
+        {
+            "name": "api_key",
+            "label": "API Key",
+            "secret": True,
+            "placeholder": "Photoroom 控制台生成的 API Key",
+        },
+    ),
+    "volcengine": (
+        {
+            "name": "api_key",
+            "label": "API Key",
+            "secret": True,
+            "placeholder": "火山引擎 AI MediaKit 的 API Key",
+        },
+    ),
+    "tencent": (
+        {
+            "name": "secret_id",
+            "label": "SecretId",
+            "secret": True,
+            "placeholder": "访问管理 → API 密钥管理中的 SecretId",
+        },
+        {
+            "name": "secret_key",
+            "label": "SecretKey",
+            "secret": True,
+            "placeholder": "同一 API 密钥的 SecretKey",
+        },
+        {
+            "name": "bucket",
+            "label": "Bucket（名称-APPID）",
+            "secret": False,
+            "placeholder": "例如 examplebucket-1250000000",
+        },
+        {
+            "name": "region",
+            "label": "Region",
+            "secret": False,
+            "placeholder": "例如 ap-guangzhou",
+        },
+    ),
+}
 _METADATA_KEY = "cloud_credentials_v1"
 _PREFIX = "dpapi:v1:"
 _ENTROPY = b"BackdropCraft-cloud-api-v1"
 _CRYPTPROTECT_UI_FORBIDDEN = 0x1
+_BUCKET_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}-\d{4,}$")
+_REGION_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,31}$")
 
 
 class _DataBlob(ctypes.Structure):
@@ -63,7 +118,7 @@ def _crypt32():
 
 def protect(secret: str) -> str:
     crypt32, kernel32 = _crypt32()
-    raw = secret.encode("utf-8")
+    raw = secret.encode()
     data_in, keep_in = _blob(raw)
     entropy, keep_entropy = _blob(_ENTROPY)
     data_out = _DataBlob()
@@ -130,8 +185,95 @@ def validate_key(value: str) -> str:
     return key
 
 
+def credential_fields(provider: str) -> list[dict]:
+    if provider not in FIELD_SCHEMAS:
+        raise AppError("VALIDATION_ERROR", "不支持的 API 厂商。", 422)
+    return [dict(field) for field in FIELD_SCHEMAS[provider]]
+
+
+def normalize_fields(provider: str, value: str | dict | None) -> dict[str, str] | None:
+    """Accept a bare key for single-key providers, a dict for any provider, or None."""
+    if value is None:
+        return None
+    schema = FIELD_SCHEMAS.get(provider)
+    if schema is None:
+        raise AppError("VALIDATION_ERROR", "不支持的 API 厂商。", 422)
+    if isinstance(value, str):
+        if len(schema) != 1:
+            raise AppError("VALIDATION_ERROR", "该厂商需要填写完整配置字段。", 422)
+        return {schema[0]["name"]: value}
+    if not isinstance(value, dict):
+        raise AppError("VALIDATION_ERROR", "凭据格式无效。", 422)
+    return value
+
+
+def validate_fields(provider: str, fields: dict) -> dict[str, str]:
+    schema = FIELD_SCHEMAS.get(provider)
+    if schema is None:
+        raise AppError("VALIDATION_ERROR", "不支持的 API 厂商。", 422)
+    allowed = {field["name"] for field in schema}
+    if any(not isinstance(key, str) or key not in allowed for key in fields):
+        raise AppError("VALIDATION_ERROR", "包含未知的配置字段。", 422)
+    cleaned: dict[str, str] = {}
+    for field in schema:
+        name, label = field["name"], field["label"]
+        raw = fields.get(name)
+        if not isinstance(raw, str) or not raw.strip():
+            raise AppError("VALIDATION_ERROR", f"请填写 {label}。", 422)
+        text = raw.strip()
+        if field["secret"]:
+            text = validate_key(text)
+        elif provider == "tencent" and name == "bucket":
+            if not _BUCKET_RE.fullmatch(text):
+                raise AppError(
+                    "VALIDATION_ERROR",
+                    "Bucket 格式无效：请填写 COS 存储桶完整名称，例如 examplebucket-1250000000。",
+                    422,
+                )
+        elif provider == "tencent" and name == "region":
+            if not _REGION_RE.fullmatch(text):
+                raise AppError(
+                    "VALIDATION_ERROR", "Region 格式无效：请填写地域代码，例如 ap-guangzhou。", 422
+                )
+        elif len(text) > 512 or any(not 32 <= ord(char) <= 126 for char in text):
+            raise AppError("VALIDATION_ERROR", f"{label} 格式无效。", 422)
+        cleaned[name] = text
+    return cleaned
+
+
+def primary_secret(provider: str) -> str:
+    schema = FIELD_SCHEMAS[provider]
+    names = {field["name"] for field in schema}
+    for preferred in ("secret_key", "api_key"):
+        if preferred in names:
+            return preferred
+    return schema[0]["name"]
+
+
+def call_credential(provider: str, fields: dict[str, str]):
+    """Single-key providers keep the historical bare string; Tencent passes the field dict."""
+    schema = FIELD_SCHEMAS[provider]
+    if len(schema) == 1:
+        return fields[schema[0]["name"]]
+    return dict(fields)
+
+
+def _public_display(provider: str, fields: dict[str, str]) -> dict[str, str]:
+    return {
+        field["name"]: fields[field["name"]]
+        for field in FIELD_SCHEMAS[provider]
+        if not field["secret"]
+    }
+
+
+def _summary(provider: str, fields: dict[str, str]) -> str:
+    public = _public_display(provider, fields)
+    mask = "****" + fields[primary_secret(provider)][-4:]
+    return " · ".join([*public.values(), mask])
+
+
 class CloudCredentials:
-    """Per-user DPAPI-encrypted key records in application_metadata. Never returns plaintext keys."""
+    """Per-user DPAPI-encrypted credential records in application_metadata. Never returns secrets."""
 
     def __init__(self, store):
         self.store = store
@@ -164,19 +306,22 @@ class CloudCredentials:
 
     @staticmethod
     def _snapshot_from(records: dict) -> dict:
-        return {
-            "providers": [
+        items = []
+        for provider in PROVIDERS:
+            record = records.get(provider)
+            record = record if isinstance(record, dict) else {}
+            items.append(
                 {
                     "id": provider,
-                    "configured": isinstance(records.get(provider), dict)
-                    and bool(records[provider].get("ciphertext")),
-                    "last4": records.get(provider, {}).get("last4"),
-                    "saved_at": records.get(provider, {}).get("saved_at"),
-                    "tested_at": records.get(provider, {}).get("tested_at"),
+                    "configured": bool(record.get("ciphertext")),
+                    "last4": record.get("last4"),
+                    "summary": record.get("summary")
+                    or ("****" + record["last4"] if record.get("last4") else None),
+                    "saved_at": record.get("saved_at"),
+                    "tested_at": record.get("tested_at"),
                 }
-                for provider in PROVIDERS
-            ]
-        }
+            )
+        return {"providers": items}
 
     def snapshot(self) -> dict:
         return self._snapshot_from(self._load())
@@ -192,24 +337,44 @@ class CloudCredentials:
     def is_configured(self, provider: str) -> bool:
         return provider in self.configured_ids()
 
-    def get(self, provider: str) -> str:
+    def get_fields(self, provider: str) -> dict[str, str]:
         if provider not in PROVIDERS:
             raise AppError("VALIDATION_ERROR", "不支持的 API 厂商。", 422)
         record = self._load().get(provider)
         if not isinstance(record, dict) or not record.get("ciphertext"):
-            raise AppError("API_KEY_MISSING", "尚未配置该厂商的 API Key。", 422)
-        return unprotect(record["ciphertext"])
+            raise AppError("API_KEY_MISSING", "尚未配置该厂商的凭据。", 422)
+        plain = unprotect(record["ciphertext"])
+        if plain.startswith("{"):
+            try:
+                value = json.loads(plain)
+            except ValueError:
+                value = None
+            if isinstance(value, dict):
+                return validate_fields(provider, value)
+        # Records written before multi-field support stored the bare key.
+        schema = FIELD_SCHEMAS[provider]
+        if len(schema) == 1:
+            return validate_fields(provider, {schema[0]["name"]: plain})
+        raise AppError("API_KEY_UNREADABLE", "凭据存储格式无效，请重新填写。", 422)
 
-    def save(self, provider: str, key: str, *, latency_ms: int | None = None) -> None:
-        key = validate_key(key)
+    def get(self, provider: str) -> str:
+        fields = self.get_fields(provider)
+        return fields[primary_secret(provider)]
+
+    def save(self, provider: str, value: str | dict, *, latency_ms: int | None = None) -> None:
+        fields = validate_fields(provider, normalize_fields(provider, value) or {})
+        encrypted = protect(json.dumps(fields, ensure_ascii=False, sort_keys=True))
+        secret = fields[primary_secret(provider)]
         with self._lock, self.store.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             providers = self._load(connection)
             previous = providers.get(provider) if isinstance(providers.get(provider), dict) else {}
             now = int(time.time())
             providers[provider] = {
-                "ciphertext": protect(key),
-                "last4": key[-4:],
+                "ciphertext": encrypted,
+                "last4": secret[-4:],
+                "summary": _summary(provider, fields),
+                "display": _public_display(provider, fields),
                 "saved_at": previous.get("saved_at") or now,
                 "tested_at": now,
                 "latency_ms": latency_ms,
@@ -225,18 +390,31 @@ class CloudCredentials:
             providers.pop(provider, None)
             self._write(connection, providers)
 
-    def test_and_save(self, provider: str, api_key: str | None, scope: str, tester):
-        """Test the supplied (or stored) key, then store it encrypted. Idempotent per scope."""
+    def test_and_save(self, provider: str, value: str | dict | None, scope: str, tester):
+        """Test the supplied (or stored) credentials, then store them encrypted."""
         if provider not in PROVIDERS:
             raise AppError("VALIDATION_ERROR", "不支持的 API 厂商。", 422)
-        key = validate_key(api_key) if api_key else self.get(provider)
-        fingerprint = key_fingerprint(provider, key)
+        fields = normalize_fields(provider, value)
+        if fields is None:
+            fields = self.get_fields(provider)
+        fields = validate_fields(provider, fields)
+        secret_names = {field["name"] for field in FIELD_SCHEMAS[provider] if field["secret"]}
+        fingerprint_source = {
+            name: ("<secret>" if name in secret_names else value) for name, value in fields.items()
+        }
+        fingerprint_source["_hash"] = hashlib.sha256(
+            json.dumps(fields, sort_keys=True).encode()
+        ).hexdigest()
+        fingerprint = hashlib.sha256(
+            f"{provider}:{json.dumps(fingerprint_source, sort_keys=True)}".encode()
+        ).hexdigest()
         with self.store.connect() as connection:
             replay = self.store.replay(connection, scope, fingerprint)
             if replay:
                 return replay
-        latency_ms = tester(provider, key)
-        encrypted = protect(key)
+        latency_ms = tester(provider, call_credential(provider, fields))
+        encrypted = protect(json.dumps(fields, ensure_ascii=False, sort_keys=True))
+        secret = fields[primary_secret(provider)]
         with self._lock, self.store.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             replay = self.store.replay(connection, scope, fingerprint)
@@ -247,7 +425,9 @@ class CloudCredentials:
             now = int(time.time())
             providers[provider] = {
                 "ciphertext": encrypted,
-                "last4": key[-4:],
+                "last4": secret[-4:],
+                "summary": _summary(provider, fields),
+                "display": _public_display(provider, fields),
                 "saved_at": previous.get("saved_at") or now,
                 "tested_at": now,
                 "latency_ms": latency_ms,
@@ -295,10 +475,16 @@ def key_fingerprint(provider: str, key: str) -> str:
 
 
 __all__ = [
+    "FIELD_SCHEMAS",
     "PROVIDERS",
     "CloudCredentials",
+    "call_credential",
+    "credential_fields",
     "key_fingerprint",
+    "normalize_fields",
+    "primary_secret",
     "protect",
     "unprotect",
+    "validate_fields",
     "validate_key",
 ]
