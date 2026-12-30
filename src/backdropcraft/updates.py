@@ -181,6 +181,47 @@ class Updates:
             "releases": [r for r in items if Version(r["tag"]) > current],
         }
 
+    def download_target(self, tag: str) -> dict | None:
+        """Return a cached, newer release installer that may be downloaded in-app."""
+        if not isinstance(tag, str) or not re.fullmatch(TAG, tag):
+            return None
+        try:
+            version = Version(tag)
+        except ValueError:
+            return None
+        if version <= Version(__version__):
+            return None
+        cache = self._get("update_cache", {})
+        items = cache.get("items", []) if isinstance(cache, dict) else []
+        if not isinstance(items, list):
+            return None
+        for item in items:
+            if not isinstance(item, dict) or item.get("tag") != tag:
+                continue
+            installer = item.get("installer")
+            if not isinstance(installer, dict):
+                return None
+            name = installer.get("name")
+            size = installer.get("size")
+            if not isinstance(name, str) or type(size) is not int:
+                return None
+            if size <= 0 or size > 1024 * 1024 * 1024:
+                return None
+            expected_names = {
+                f"BackdropCraft-Setup-{version}-x64{suffix}.exe" for suffix in ("", "-Full")
+            }
+            if name not in expected_names:
+                return None
+            url = f"{RELEASES}/download/{tag}/{name}"
+            return {
+                "tag": tag,
+                "name": name,
+                "size": size,
+                "url": url,
+                "checksum_url": url + ".sha256",
+            }
+        return None
+
     def check(self, automatic: bool):
         # Serialize refreshes without holding a database transaction during network I/O.
         started = time.monotonic()

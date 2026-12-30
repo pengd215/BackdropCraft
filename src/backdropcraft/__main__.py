@@ -266,6 +266,8 @@ def main(argv: list[str] | None = None) -> None:
                 lifespan="on",
             )
             server = uvicorn.Server(config)
+            if frozen:
+                app.state.request_exit = lambda: setattr(server, "should_exit", True)
             if args.open_browser or tray_wanted:
 
                 def on_ready() -> None:
@@ -293,10 +295,22 @@ def main(argv: list[str] | None = None) -> None:
                             open_ready_browser(settings.origin, url)
 
                 server = ReadyServer(config, on_ready)
+            pending_installer = None
             try:
                 server.run(sockets=[sock])
             finally:
                 stop_resident(state)
+                if getattr(server, "started", False):
+                    pending_installer = app.state.update_installer.take_pending()
+            if pending_installer is not None:
+                from backdropcraft.desktop import show_install_error
+                from backdropcraft.update_install import launch_installer
+
+                try:
+                    launch_installer(pending_installer, os.getpid())
+                except OSError:
+                    logger.exception("Unable to start update installer")
+                    show_install_error(pending_installer)
             if not getattr(server, "started", True):
                 parser.exit(1, "服务未能启动：请检查上方错误、数据目录权限或已运行的实例。\n")
         except AppError as error:

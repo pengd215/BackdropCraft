@@ -337,3 +337,34 @@ def test_second_launch_asks_running_instance_to_open(tmp_path, monkeypatch, caps
     launcher.main(["--data-dir", str(tmp_path), "--autostart"])
     assert seen == ["ping"]
     create.assert_not_called()
+
+
+def test_window_stop_asks_host_to_exit_and_waits(tmp_path):
+    from backdropcraft.window import WorkbenchWindow
+
+    class Child:
+        def __init__(self):
+            self.stdin = io.BytesIO()
+            self.stdout = io.BytesIO()
+            self.alive = True
+            self.waits = []
+            self.terminated = False
+
+        def poll(self):
+            return None if self.alive else 0
+
+        def wait(self, timeout=None):
+            self.waits.append(timeout)
+            self.alive = False
+            return 0
+
+        def terminate(self):
+            self.terminated = True
+
+    window = WorkbenchWindow("host.exe", tmp_path, lambda: None, lambda link: None)
+    child = Child()
+    window.child = child
+    window.stop()
+    assert b'"action": "stop"' in child.stdin.getvalue()
+    assert child.waits == [6]
+    assert not child.terminated

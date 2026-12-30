@@ -96,3 +96,23 @@ def show_startup_error() -> None:
         )
     finally:
         root.destroy()
+
+
+def show_install_error(path: Path) -> None:
+    """Tell the user where the verified installer is when auto-launch fails."""
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        root = tk.Tk()
+    except Exception:  # noqa: BLE001 -- optional GUI boundary
+        print(f"无法自动启动安装程序，请手动打开：{path}", flush=True)
+        return
+    root.withdraw()
+    try:
+        messagebox.showerror(
+            "BackdropCraft 更新",
+            f"无法自动启动安装程序，旧版本已退出。\n请手动打开以下已校验的安装包完成安装：\n{path}",
+        )
+    finally:
+        root.destroy()

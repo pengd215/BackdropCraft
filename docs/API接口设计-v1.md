@@ -1,5 +1,17 @@
 # BackdropCraft：FastAPI 接口设计 V1
 
+## v1.3.1 一键更新补充（已实现）
+
+以下接口在 v1.3.1 起提供，沿用本机会话、Host/Origin、CSRF 与 `Idempotency-Key` 写请求约定。安装包状态保存在服务进程内存；进程重启后重新下载，启动时清理 `updates/` 下遗留的 `.part` 文件。
+
+- `GET /api/v1/updates/download`：返回当前下载状态：
+  `{phase, tag, name, received, total, sha256, message, code}`。
+  `phase` 取值 `idle`、`downloading`、`verifying`、`cancelling`、`ready`、`failed`、`cancelled`、`installing`。
+- `POST /api/v1/updates/download`，请求体 `{"tag": "v1.3.1"}`，返回 202 和当前状态。`tag` 必须匹配发布版本格式；服务端只接受当前更新缓存中、版本高于当前程序、名称精确匹配 `BackdropCraft-Setup-<version>-x64(-Full)?.exe` 且同时存在 `.sha256` 资产的安装包。下载地址固定为 `https://github.com/pengd215/BackdropCraft/releases/download/<tag>/<name>`，校验文件为同地址追加 `.sha256`。下载到 `%LOCALAPPDATA%\BackdropCraft\updates\<name>`（先写 `.part`），校验文件只接受 64 位十六进制 SHA-256；响应大小、累计字节与发布大小一致且 SHA-256 匹配后才原子改名为最终文件。相同版本重复请求返回当前状态；另有版本下载中返回 409 `UPDATE_BUSY`；缓存无可用目标返回 409 `UPDATE_UNAVAILABLE`。网络/代理/写入失败返回状态 `failed` 与 `code`（`UPDATE_DOWNLOAD_FAILED` 或 `DISK_FULL`），校验失败为 `UPDATE_CHECKSUM_MISMATCH`；均保留浏览器下载作为回退。
+- `POST /api/v1/updates/download/cancel`：请求取消正在下载或校验的安装包，状态先变为 `cancelling`，线程停止并删除 `.part` 后变为 `cancelled`；无下载时幂等返回当前状态。
+- `POST /api/v1/updates/install`，请求体 `{"tag": "v1.3.1"}`。要求：安装包状态为 `ready` 且 tag 一致，重新核对文件大小与 SHA-256；队列无活动任务与排队任务（否则 409 `UPDATE_QUEUE_BUSY`）；目录准备与模型设置空闲（否则 409 `UPDATE_SETUP_BUSY`）；运行在打包桌面版并存在退出回调（否则 409 `UPDATE_INSTALL_UNAVAILABLE`）。成功后状态变为 `installing`，在响应发送完成后由后台回调设置服务优雅退出；启动器在服务退出、窗口/托盘/控制通道停止后，通过隐藏 PowerShell 辅助进程等待旧进程退出再启动已校验安装包。失败返回 409 `UPDATE_NOT_READY` 或 `UPDATE_DOWNLOAD_INVALID`。
+- 下载客户端仅允许 `https` 且主机属于 `github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com`（校验重定向目标），拒绝带用户名密码或非 443 端口；校验文件读取超时为 30 秒，正文读取按超时与固定块大小流式写入并检查取消事件。
+
 ## v1.2.0 开发版产品处理补充
 
 以下行为优先于下文旧版的整批先进先出、输入输出分离及禁止覆盖规则。产品模式按一级子目录分组，根目录散图单列。自动编号仅影响成图，首次提交时按扫描结果保存产品和图片编号，补拍续号。默认保存至各产品的「产品成图」，已有独立输出模式保留。受保护目标只可跳过，覆盖需要二次确认。单图和批量各保留一份素材草稿，默认在图片之间优先调度单图。系统设置统一管理语言和单图优先。

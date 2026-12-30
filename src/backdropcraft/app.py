@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
@@ -29,6 +30,7 @@ from .preparation import PreparationService
 from .preview import PreviewService
 from .security import COOKIE_NAME, Sessions
 from .storage import Store, read_import
+from .update_install import UpdateInstaller
 from .updates import TAG, Updates
 from .worker import InstanceLock, WorkerRuntime
 
@@ -174,6 +176,10 @@ class UpdatePreferences(StrictModel):
     skipped: Annotated[str, Field(pattern=TAG)] | None
 
 
+class UpdateTagRequest(StrictModel):
+    tag: Annotated[str, Field(pattern=TAG)]
+
+
 class Preferences(StrictModel):
     language: Literal["zh-CN", "en"]
     single_priority: bool
@@ -285,12 +291,15 @@ def create_app(settings: Settings) -> FastAPI:
                 PreparationService, app.state.store, app.state.runtime.snapshot
             )
             stack.push_async_callback(run_in_threadpool, app.state.preparation.close)
+            app.state.update_installer = UpdateInstaller(app.state.store, app.state.updates)
+            stack.push_async_callback(run_in_threadpool, app.state.update_installer.close)
             yield
 
     app = FastAPI(
         title="BackdropCraft", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
     app.state.sessions = sessions
+    app.state.request_exit = None
     app.add_middleware(LocalBoundary, settings=settings, sessions=sessions)
 
     @app.exception_handler(AppError)
@@ -469,6 +478,39 @@ def create_app(settings: Settings) -> FastAPI:
             data,
             status_code=status,
             headers={"Idempotency-Replayed": "true"} if replayed else {},
+        )
+
+    @app.get(f"{API}/updates/download")
+    def get_update_download():
+        return app.state.update_installer.snapshot()
+
+    @app.post(f"{API}/updates/download", status_code=202)
+    def start_update_download(payload: UpdateTagRequest):
+        return app.state.update_installer.start(payload.tag)
+
+    @app.post(f"{API}/updates/download/cancel")
+    def cancel_update_download():
+        return app.state.update_installer.cancel()
+
+    @app.post(f"{API}/updates/install")
+    def install_update(payload: UpdateTagRequest):
+        queue = app.state.jobs.queue()
+        if queue.get("active_job_id") or queue.get("queued_count"):
+            raise AppError("UPDATE_QUEUE_BUSY", "还有任务正在处理或排队，请等任务完成后重试。", 409)
+        if app.state.preparation.active() or app.state.models.busy():
+            raise AppError(
+                "UPDATE_SETUP_BUSY", "模型设置或目录检查尚未完成，请稍后再退出安装。", 409
+            )
+        if not callable(app.state.request_exit):
+            raise AppError(
+                "UPDATE_INSTALL_UNAVAILABLE",
+                "当前运行方式不支持自动退出安装，请使用浏览器下载安装包。",
+                409,
+            )
+        app.state.update_installer.prepare_install(payload.tag)
+        return JSONResponse(
+            app.state.update_installer.snapshot(),
+            background=BackgroundTask(app.state.request_exit),
         )
 
     @app.get(f"{API}/preferences")

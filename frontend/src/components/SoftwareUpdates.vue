@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { connection, request, unresolvedWrites, useCommand } from '../api'
-import { language, t } from '../i18n'
-import { recommended, releaseNotes, releasePage, type Release, type UpdatePreferences, type UpdateState } from '../updates'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { asError, connection, queue, request, unresolvedWrites, useCommand } from '../api'
+import { errorText, language, t } from '../i18n'
+import { downloadActive, downloadPercent, recommended, releaseNotes, releasePage, sizeMb, type Release, type UpdateDownloadState, type UpdatePreferences, type UpdateState } from '../updates'
 import ErrorNotice from './ErrorNotice.vue'
 
 const emit = defineEmits<{ available: [value: boolean] }>()
@@ -40,7 +40,77 @@ function label(r: Release) {
   return t('稳定版', 'Stable')
 }
 
+const installer = ref<UpdateDownloadState>()
+const actionError = ref('')
+const actionLoading = ref(false)
+const installing = ref(false)
+let pollTimer: number | undefined
+let pollBusy = false
 let revision = 0
+let pollRevision = 0
+const queueBusy = computed(() => !!queue.value?.active_job_id || !!queue.value?.queued_count)
+const currentDownload = computed(() => installer.value && choice.value && installer.value.tag === choice.value.tag ? installer.value : undefined)
+const anyDownloadActive = computed(() => downloadActive(installer.value))
+const currentActive = computed(() => !!currentDownload.value && ['downloading', 'verifying', 'cancelling'].includes(currentDownload.value.phase))
+const ready = computed(() => currentDownload.value?.phase === 'ready')
+const canInstall = computed(() => ready.value && !installing.value && !actionLoading.value && !queueBusy.value && unresolvedWrites.size === 0 && connection.authorized)
+const showStart = computed(() => !!choice.value?.installer && !currentActive.value && !ready.value && !installing.value && currentDownload.value?.phase !== 'installing')
+const startLabel = computed(() => {
+  if (actionLoading.value) return t('正在准备下载…', 'Starting download…')
+  const retry = currentDownload.value?.phase === 'failed' || currentDownload.value?.phase === 'cancelled'
+  const prefix = retry ? t('重试应用内下载', 'Retry in-app download') : t('应用内下载', 'Download in app')
+  return prefix + (choice.value?.installer ? ' · ' + sizeMb(choice.value.installer.size) + ' MB' : '')
+})
+
+function applyDownload(next: UpdateDownloadState) {
+  installer.value = next
+  if (next.tag && downloadActive(next) && state.value?.releases.some(r => r.tag === next.tag)) {
+    selected.value = next.tag
+  }
+  syncPolling()
+}
+function stopPolling() {
+  pollRevision++
+  if (pollTimer !== undefined) {
+    window.clearInterval(pollTimer)
+    pollTimer = undefined
+  }
+}
+function syncPolling() {
+  const active = connection.authorized && !!panel.value?.open && downloadActive(installer.value)
+  if (active && pollTimer === undefined) {
+    pollTimer = window.setInterval(() => { void pollDownload() }, 500)
+  } else if (!active) stopPolling()
+}
+async function refreshDownload() {
+  if (!connection.authorized) return
+  const id = ++pollRevision
+  try {
+    const next = await request<UpdateDownloadState>('/updates/download')
+    if (id === pollRevision) applyDownload(next)
+  } catch {
+    // Status polling errors are shown by the connection banner; keep the last known state.
+  }
+}
+async function pollDownload() {
+  if (pollBusy || !connection.authorized) return
+  pollBusy = true
+  const id = pollRevision
+  try {
+    const next = await request<UpdateDownloadState>('/updates/download')
+    if (id === pollRevision) applyDownload(next)
+  } catch {
+    // Keep polling while the local connection state handles the interruption.
+  } finally { pollBusy = false }
+}
+async function postJson<T>(path: string, data: unknown): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), 'X-CSRF-Token': connection.csrf },
+    body: JSON.stringify(data),
+  })
+}
+
 async function load(mode: 'local' | 'manual' | 'automatic') {
   const id = ++revision
   checking.value = true
@@ -51,6 +121,7 @@ async function load(mode: 'local' | 'manual' | 'automatic') {
     if (id !== revision) return
     state.value = result
     selected.value = recommended(result)?.tag ?? result.releases.find(r => r.channel === 'stable')?.tag ?? result.releases[0]?.tag ?? ''
+    void refreshDownload()
     if (mode === 'local' && result.preferences.automatic) void load('automatic')
   } catch {
     if (id === revision) failed.value = true
@@ -62,17 +133,27 @@ watch(() => connection.authorized, authorized => {
   if (authorized) void load('local')
   else {
     revision++
+    stopPolling()
     panel.value?.close()
     state.value = undefined
+    installer.value = undefined
+    actionError.value = ''
+    installing.value = false
   }
 }, { immediate: true })
 
 function open() {
   panel.value?.showModal()
+  actionError.value = ''
   if (!checking.value && !command.locked.value) void load('manual')
+  else void refreshDownload()
+  syncPolling()
 }
 function close() {
-  if (!command.busy.value) panel.value?.close()
+  if (!command.busy.value && !installing.value) panel.value?.close()
+}
+function closed() {
+  stopPolling()
 }
 function save(patch: Partial<UpdatePreferences>) {
   if (locked.value || !state.value) return
@@ -80,6 +161,43 @@ function save(patch: Partial<UpdatePreferences>) {
     if (state.value) state.value.preferences = saved
   })
 }
+async function startDownload() {
+  if (!choice.value?.installer || actionLoading.value || !connection.authorized) return
+  actionLoading.value = true
+  actionError.value = ''
+  try {
+    const next = await postJson<UpdateDownloadState>('/updates/download', { tag: choice.value.tag })
+    applyDownload(next)
+  } catch (cause) {
+    actionError.value = errorText(asError(cause))
+  } finally { actionLoading.value = false }
+}
+async function cancelDownload() {
+  if (actionLoading.value || !connection.authorized) return
+  actionLoading.value = true
+  actionError.value = ''
+  try {
+    const next = await postJson<UpdateDownloadState>('/updates/download/cancel', {})
+    applyDownload(next)
+  } catch (cause) {
+    actionError.value = errorText(asError(cause))
+  } finally { actionLoading.value = false }
+}
+async function installNow() {
+  if (!choice.value || !canInstall.value) return
+  installing.value = true
+  actionError.value = ''
+  try {
+    const next = await postJson<UpdateDownloadState>('/updates/install', { tag: choice.value.tag })
+    installer.value = next
+    stopPolling()
+  } catch (cause) {
+    installing.value = false
+    actionError.value = errorText(asError(cause))
+    void refreshDownload()
+  }
+}
+onBeforeUnmount(stopPolling)
 </script>
 
 <template>
@@ -90,10 +208,10 @@ function save(patch: Partial<UpdatePreferences>) {
     </div>
     <button type="button" aria-haspopup="dialog" @click="open">{{ t('检查更新', 'Check for updates') }}</button>
   </div>
-  <dialog ref="panel" aria-labelledby="update-title" @cancel.prevent="close">
+  <dialog ref="panel" aria-labelledby="update-title" @cancel.prevent="close" @close="closed">
     <div class="split">
       <h2 id="update-title">{{ t('软件更新', 'Software updates') }}</h2>
-      <button class="quiet dismiss" type="button" :aria-label="t('关闭更新', 'Close updates')" :disabled="command.busy.value" @click="close">×</button>
+      <button class="quiet dismiss" type="button" :aria-label="t('关闭更新', 'Close updates')" :disabled="command.busy.value || installing" @click="close">×</button>
     </div>
     <div v-if="state" class="muted">BackdropCraft · {{ t('当前版本', 'Installed') }} v{{ state.current }}</div>
     <section class="summary" aria-live="polite">
@@ -106,7 +224,7 @@ function save(patch: Partial<UpdatePreferences>) {
     </section>
     <div v-if="state && choice && !checking" class="versions">
       <label for="version-choice">{{ t('选择版本', 'Choose a version') }}</label>
-      <select id="version-choice" v-model="selected" :disabled="command.locked.value">
+      <select id="version-choice" v-model="selected" :disabled="command.locked.value || anyDownloadActive || installing">
         <option v-for="r in state.releases" :key="r.tag" :value="r.tag">
           {{ r.tag }} · {{ label(r) }} {{ r.date }}
           {{ r.tag === state.preferences.skipped ? t('（已跳过）', '(Skipped)') : r.tag === suggestion?.tag && r.installer ? t('（推荐）', '(Recommended)') : '' }}
@@ -117,22 +235,64 @@ function save(patch: Partial<UpdatePreferences>) {
       <div :key="selected" class="notes" tabindex="0">{{ releaseNotes(choice.notes, language) || t('此版本暂无说明。', 'No notes for this version.') }}</div>
       <template v-if="!state.offline && !failed">
         <template v-if="choice.installer">
-          <p class="muted">{{ t('浏览器将下载安装包。请等任务结束，先退出 BackdropCraft（托盘图标右键 → 退出），再双击安装包；程序仍在运行会导致安装被暂停。', 'Your browser will download the installer. Finish any jobs, exit BackdropCraft first (tray icon → Quit), then run the installer; setup pauses while the app is still running.') }}</p>
-          <div class="links">
-            <a class="button primary" :href="download" target="_blank" rel="noopener noreferrer">{{ t('下载安装包', 'Download installer') }} · {{ (choice.installer.size / 1048576).toFixed(1) }} MB</a>
-            <a :href="download + '.sha256'" target="_blank" rel="noopener noreferrer">SHA256</a>
+          <p class="muted">{{ t('推荐使用应用内下载：校验成功后点击「退出并安装」，程序会在任务空闲后自动退出并启动安装程序。也可使用浏览器下载。', 'Recommended: download in the app, then choose Exit and install. Once no jobs are running, the app exits and starts the installer. You can still download in your browser.') }}</p>
+          <div v-if="currentDownload" class="download-box" role="status">
+            <template v-if="currentDownload.phase === 'downloading' || currentDownload.phase === 'cancelling'">
+              <div class="split">
+                <strong>{{ currentDownload.phase === 'cancelling' ? t('正在取消下载…', 'Cancelling download…') : t('正在下载安装包', 'Downloading installer') }}</strong>
+                <span>{{ downloadPercent(currentDownload) }}%</span>
+              </div>
+              <progress :value="currentDownload.received" :max="currentDownload.total || 1" :aria-label="t('安装包下载进度', 'Installer download progress')"></progress>
+              <small>{{ sizeMb(currentDownload.received) }} MB / {{ sizeMb(currentDownload.total) }} MB · {{ t('关闭此窗口后下载会在后台继续。', 'The download continues in the background if you close this window.') }}</small>
+              <div class="links">
+                <button type="button" :disabled="actionLoading || currentDownload.phase === 'cancelling'" @click="cancelDownload">{{ t('取消下载', 'Cancel download') }}</button>
+              </div>
+            </template>
+            <template v-else-if="currentDownload.phase === 'verifying'">
+              <strong>{{ t('正在校验安装包 SHA256…', 'Verifying installer SHA256…') }}</strong>
+              <progress :aria-label="t('正在校验安装包', 'Verifying installer')"></progress>
+            </template>
+            <template v-else-if="currentDownload.phase === 'ready'">
+              <strong class="success-text">{{ t('安装包已下载并通过 SHA256 校验。', 'Installer downloaded and SHA256 verified.') }}</strong>
+              <small>{{ currentDownload.name }} · {{ sizeMb(currentDownload.total) }} MB</small>
+              <p v-if="queueBusy" class="warning">{{ t('还有任务正在处理或排队，请等任务完成后重试；不会强制中断任务。', 'Jobs are still processing or queued. Wait for them to finish; running work is never interrupted.') }}</p>
+              <p v-else-if="unresolvedWrites.size" class="warning">{{ t('有写入操作尚未完成，请稍后再试。', 'A write operation is still finishing. Try again shortly.') }}</p>
+              <p v-if="installing" class="muted">{{ t('正在退出并启动安装程序，请不要关闭窗口…', 'Exiting and starting the installer. Do not close the window…') }}</p>
+              <div class="links">
+                <button type="button" class="primary" :disabled="!canInstall" @click="installNow">{{ installing ? t('正在退出并安装…', 'Exiting and installing…') : t('退出并安装', 'Exit and install') }}</button>
+              </div>
+            </template>
+            <template v-else-if="currentDownload.phase === 'failed'">
+              <strong class="failure">{{ errorText({ code: currentDownload.code || 'UPDATE_DOWNLOAD_FAILED', message: currentDownload.message || '' }) }}</strong>
+            </template>
+            <template v-else-if="currentDownload.phase === 'cancelled'">
+              <strong>{{ t('已取消下载。', 'Download cancelled.') }}</strong>
+            </template>
+            <template v-else-if="currentDownload.phase === 'installing'">
+              <strong class="success-text">{{ t('正在退出并启动安装程序，请不要关闭窗口…', 'Exiting and starting the installer. Do not close the window…') }}</strong>
+            </template>
           </div>
+          <p v-if="actionError" class="failure" role="alert">{{ actionError }}</p>
+          <div v-if="showStart" class="links">
+            <button type="button" class="primary" :disabled="actionLoading || anyDownloadActive || installing || !connection.authorized" @click="startDownload">{{ startLabel }}</button>
+          </div>
+          <div class="links fallback">
+            <a :href="download" target="_blank" rel="noopener noreferrer">{{ t('浏览器下载安装包', 'Download installer in browser') }}</a>
+            <a :href="download + '.sha256'" target="_blank" rel="noopener noreferrer">SHA256</a>
+            <small class="muted">{{ sizeMb(choice.installer.size) }} MB</small>
+          </div>
+          <p class="muted">{{ t('安装前请等任务结束；安装程序尚未签名，Windows 可能显示安全提示。历史、模型与设置会保留。', 'Finish running jobs before installing. The installer is unsigned and Windows may show a warning. History, models and settings are kept.') }}</p>
         </template>
         <p v-else class="muted">{{ t('未确认 Windows 安装包和校验文件，请查看发布详情。', 'Windows installer and checksum not confirmed. See release details.') }}</p>
       </template>
       <div class="split">
         <a :href="releasePage + '/tag/' + encodeURIComponent(choice.tag)" target="_blank" rel="noopener noreferrer">{{ t('发布详情 ↗', 'Release details ↗') }}</a>
-        <button v-if="choice.installer && (choice.tag === suggestion?.tag || skipped)" type="button" class="text-button" :disabled="locked" @click="save({ skipped: skipped ? null : choice.tag })">
+        <button v-if="choice.installer && (choice.tag === suggestion?.tag || skipped)" type="button" class="text-button" :disabled="locked || installing" @click="save({ skipped: skipped ? null : choice.tag })">
           {{ skipped ? t('恢复提醒', 'Restore reminder') : t('跳过此版本', 'Skip this version') }}
         </button>
       </div>
     </div>
-    <p class="muted update-hint">{{ t('检查更新需要访问 GitHub；无法打开时请先开启系统代理后重试。', 'Update checks need GitHub. If it cannot be reached, enable your system proxy and try again.') }}</p>
+    <p class="muted update-hint">{{ t('检查更新和下载安装包需要访问 GitHub；无法打开时请先开启系统代理后重试。', 'Update checks and downloads need GitHub. If it cannot be reached, enable your system proxy and try again.') }}</p>
     <div v-if="state" class="auto">
       <label><input type="checkbox" :checked="state.preferences.automatic" :disabled="locked" @click.prevent="save({ automatic: !state.preferences.automatic })" />
         {{ t('启动时自动检查更新（每天最多一次）', 'Check on startup (once a day at most)') }}</label>
@@ -141,8 +301,8 @@ function save(patch: Partial<UpdatePreferences>) {
     <ErrorNotice v-if="command.error.value" :error="command.error.value" :busy="command.busy.value" :retry="command.retryable.value" @retry="command.retry" />
     <div class="split footer">
       <a :href="releasePage" target="_blank" rel="noopener noreferrer">{{ t('全部版本 ↗', 'All releases ↗') }}</a>
-      <button type="button" :disabled="checking || command.locked.value" @click="load('manual')">{{ t('重新检查', 'Check again') }}</button>
-      <button type="button" class="primary" :disabled="command.busy.value" @click="close">{{ available ? t('稍后再说', 'Later') : t('完成', 'Done') }}</button>
+      <button type="button" :disabled="checking || command.locked.value || anyDownloadActive || installing" @click="load('manual')">{{ t('重新检查', 'Check again') }}</button>
+      <button type="button" class="primary" :disabled="command.busy.value || installing" @click="close">{{ available ? t('稍后再说', 'Later') : t('完成', 'Done') }}</button>
     </div>
   </dialog>
 </template>
@@ -163,4 +323,12 @@ h3 { margin: 14px 0 5px; font-size: 14px; }
 .versions p, .versions .split { margin: 10px 0; }
 .footer { margin-top: 20px; flex-wrap: wrap; gap: 8px; }
 .footer a { margin-right: auto; }
+.download-box { margin: 10px 0; padding: 12px 14px; border: 1px solid #dbe6fb; border-radius: 10px; background: #f8fbff; display: grid; gap: 8px; }
+.download-box progress { width: 100%; height: 8px; }
+.download-box small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.download-box .warning { color: var(--warning); margin: 0; }
+.download-box .failure { color: var(--danger); margin: 0; }
+.success-text { color: var(--blue); }
+.fallback { margin-top: 4px; }
+.fallback a { font-size: 12px; }
 </style>

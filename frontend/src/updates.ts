@@ -36,3 +36,38 @@ export function releaseNotes(body: string, locale: string) {
   }
   return sections[2]?.trim() || body.trim()
 }
+
+
+export type UpdateDownloadPhase =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'cancelling'
+  | 'ready'
+  | 'failed'
+  | 'cancelled'
+  | 'installing'
+
+export type UpdateDownloadState = {
+  phase: UpdateDownloadPhase
+  tag: string | null
+  name: string | null
+  received: number
+  total: number
+  sha256: string | null
+  message: string | null
+  code: string | null
+}
+
+export function downloadActive(state?: UpdateDownloadState | null) {
+  return !!state && ['downloading', 'verifying', 'cancelling'].includes(state.phase)
+}
+
+export function downloadPercent(state?: UpdateDownloadState | null) {
+  if (!state || !state.total) return 0
+  return Math.max(0, Math.min(100, Math.floor((state.received / state.total) * 100)))
+}
+
+export function sizeMb(bytes: number) {
+  return (bytes / 1048576).toFixed(1)
+}

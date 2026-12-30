@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import io
 import json
+import os
 import socket
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
@@ -282,3 +283,62 @@ def test_failed_lifespan_has_nonzero_exit_and_does_not_bypass_lock(tmp_path, mon
     with pytest.raises(SystemExit) as error:
         launcher.main(["--data-dir", str(tmp_path)])
     assert error.value.code == 1
+
+
+def test_frozen_update_exit_launches_verified_installer_after_server(tmp_path, monkeypatch):
+    installer = tmp_path / "updates" / "BackdropCraft-Setup-2.0.0-x64.exe"
+    installer.parent.mkdir()
+    installer.write_bytes(b"verified installer")
+    original = launcher.create_app
+    captured = {}
+
+    class FakeInstaller:
+        def take_pending(self):
+            return installer
+
+    def create(settings):
+        app = original(settings)
+        app.state.update_installer = FakeInstaller()
+        captured["app"] = app
+        return app
+
+    monkeypatch.setattr(launcher, "create_app", create)
+    monkeypatch.setattr(launcher.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(launcher, "default_data_dir", lambda: tmp_path / "isolated")
+    frontend = tmp_path / "frontend"
+    frontend.mkdir()
+    (frontend / "index.html").write_text("ok", encoding="utf-8")
+    from backdropcraft import update_install
+
+    launched = []
+    monkeypatch.setattr(
+        update_install,
+        "launch_installer",
+        lambda path, pid: launched.append((path, pid)),
+    )
+    servers = []
+
+    class FakeServer:
+        def __init__(self, config):
+            self.started = False
+            self.should_exit = False
+            servers.append(self)
+
+        def run(self, sockets):
+            self.started = True
+            captured["request_exit"] = captured["app"].state.request_exit
+
+    monkeypatch.setattr(launcher.uvicorn, "Server", FakeServer)
+    launcher.main(
+        [
+            "--data-dir",
+            str(tmp_path / "data"),
+            "--no-tray",
+            "--frontend-dir",
+            str(frontend),
+        ]
+    )
+    assert launched == [(installer, os.getpid())]
+    assert callable(captured["request_exit"])
+    captured["request_exit"]()
+    assert servers[0].should_exit is True
